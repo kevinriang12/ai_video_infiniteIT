@@ -314,5 +314,17 @@
     "actionSeq": "intro_hook>hidden_data>typing_work>hidden_data>delete_trash>outro_cta",
     "stageSeq": "holo_console>smartphone_giant>hacker_desk>holo_console>hacker_desk>presenter_stage",
     "createdAt": "2026-12-14T02:43:02.143Z"
+  },
+  {
+    "title": "Kenapa Password Mulai Ditinggalkan? Ini Alasannya! #Passkey #Shorts",
+    "topic": "passkey: kenapa password mulai ditinggalkan",
+    "category": "PASSWORD & AKUN",
+    "place": "storage_vault",
+    "arcId": "jejak",
+    "hookId": "bayangkan",
+    "hook": "Bayangkan HP kamu tiba-tiba disadap karena password akunmu berhasil ditebak hacker!",
+    "actionSeq": "intro_hook>delete_trash>typing_work>shield_protect>hidden_data>outro_cta",
+    "stageSeq": "cafe_table>hacker_desk>holo_console>presenter_stage>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-14T13:14:40.983Z"
   }
 ]

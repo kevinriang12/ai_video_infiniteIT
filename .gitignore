@@ -1,0 +1,11 @@
+node_modules/
+out/
+.env
+credentials.json
+token.json
+youtube-token.json
+public/*.wav
+!public/bgm.wav
+!public/sfx-whoosh.wav
+pending_uploads.json
+*.log

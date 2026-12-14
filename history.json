@@ -1,0 +1,318 @@
+[
+  {
+    "title": "Tab Incognito Ternyata Masih Ngintip! #shorts #infiniteit #tipsit #privasi",
+    "createdAt": "2026-12-09T17:08:48.674Z"
+  },
+  {
+    "title": "Charge HP di Tempat Umum Bahaya? #shorts #infiniteit #tipsit #keamanan",
+    "createdAt": "2026-12-09T20:11:46.066Z"
+  },
+  {
+    "title": "Hati-Hati, File Sampah Ini Bikin HP Kamu Lemot! #shorts #infiniteit #tipsit #android",
+    "createdAt": "2026-12-09T23:14:49.521Z"
+  },
+  {
+    "title": "Awas Bahaya Sambung Wi-Fi Gratis Sembarangan! #shorts #infiniteit #tipsit #keamanan",
+    "createdAt": "2026-12-10T02:02:43.872Z"
+  },
+  {
+    "title": "Jangan Asal Klik Link Pendek! Bahaya Mengintai #shorts #infiniteit #tipsit #keamanan",
+    "createdAt": "2026-12-10T03:01:00.419Z"
+  },
+  {
+    "title": "Bluetooth Nyala Terus? Awas Kena Sadap! #shorts #infiniteit #keamanan #tipsit",
+    "createdAt": "2026-12-10T03:41:09.281Z"
+  },
+  {
+    "title": "Foto Biasa Bisa Lacak Rumah Kamu? Ngeri! #shorts #infiniteit #privasi #tipsit",
+    "createdAt": "2026-12-10T06:45:13.178Z"
+  },
+  {
+    "title": "Asal Usul Kata BUG Komputer Ternyata Serangga Asli! 🦟 #Shorts #FaktaUnik #TechFacts",
+    "topic": "bug komputer pertama di dunia ternyata benar-benar seekor ngengat",
+    "category": "FAKTA UNIK IT",
+    "place": "cloud_datacenter",
+    "arcId": "bedah",
+    "hookId": "tanya",
+    "hook": "Tahukah kamu bahwa istilah error sistem komputer ternyata berasal dari hewan?",
+    "actionSeq": "intro_hook>typing_work>hacker_spy>typing_work>shield_protect>outro_cta",
+    "stageSeq": "smartphone_giant>cafe_table>presenter_stage>cafe_table>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-11T04:21:46.767Z"
+  },
+  {
+    "title": "Bahaya Pakai Wi-Fi Gratis Kafe! 😱 #Shorts #WiFi #KeamananSiber",
+    "topic": "apa saja yang bisa dilihat orang lain saat kamu memakai Wi-Fi gratis di kafe",
+    "category": "WI-FI & JARINGAN",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "fakta",
+    "hook": "Numpang Wi-Fi gratis di kafe ternyata bisa membocorkan riwayat browser.",
+    "actionSeq": "intro_hook>shield_protect>hidden_data>typing_work>outro_cta",
+    "stageSeq": "smartphone_giant>holo_console>presenter_stage>cafe_table>presenter_stage",
+    "createdAt": "2026-12-11T04:37:37.976Z"
+  },
+  {
+    "title": "Kenapa Website Tumbang Saat Diserbu DDoS? #Shorts #DDoS #Teknologi",
+    "topic": "kenapa website bisa tumbang saat diserbu jutaan permintaan (DDoS)",
+    "category": "RAHASIA INTERNET",
+    "place": "neon_cyber_lab",
+    "arcId": "sebelum",
+    "hookId": "bayangkan",
+    "hook": "Bayangkan ponsel kamu tiba-tiba diserbu jutaan pesan palsu sampai error.",
+    "actionSeq": "intro_hook>hidden_data>hacker_spy>hidden_data>typing_work>outro_cta",
+    "stageSeq": "cafe_table>holo_console>hacker_desk>holo_console>cafe_table>presenter_stage",
+    "createdAt": "2026-12-11T08:40:38.008Z"
+  },
+  {
+    "title": "Cara Cek Link Phishing Cuma 3 Detik! 📱⚠️ #Shorts #CyberSecurity #TipsGadget",
+    "topic": "cara mengenali link phishing dalam tiga detik",
+    "category": "PENIPUAN DIGITAL",
+    "place": "smartphone_lab",
+    "arcId": "jebakan",
+    "hookId": "cerita",
+    "hook": "Pernah panik saat tautan paket mendadak otomatis terbuka di ponselmu?",
+    "actionSeq": "intro_hook>shield_protect>hidden_data>typing_work>hacker_spy>outro_cta",
+    "stageSeq": "cafe_table>smartphone_giant>holo_console>cafe_table>presenter_stage>smartphone_giant",
+    "createdAt": "2026-12-11T12:05:31.189Z"
+  },
+  {
+    "title": "Pola vs PIN: Mana Paling Gampang Dibobol? #Shorts #KeamananHP #TipsGadget",
+    "topic": "sidik jari, PIN, atau pola: mana yang paling mudah dibobol",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "kontras",
+    "hook": "Kunci layar pola kelihatan sepele, tapi ternyata paling gampang dibobol maling.",
+    "actionSeq": "intro_hook>hacker_spy>hidden_data>typing_work>delete_trash>outro_cta",
+    "stageSeq": "cafe_table>hacker_desk>cafe_table>hacker_desk>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-11T15:18:11.153Z"
+  },
+  {
+    "title": "Kenapa HP Panas Saat Main Game? 📱🔥 #Hardware #HPPanas #Shorts",
+    "topic": "kenapa HP panas saat main game dan apa yang terjadi di dalam chip",
+    "category": "FAKTA HARDWARE",
+    "place": "neon_cyber_lab",
+    "arcId": "jejak",
+    "hookId": "peringatan",
+    "hook": "Awas! HP panas saat main game ternyata tanda bahaya buat prosesor!",
+    "actionSeq": "intro_hook>delete_trash>hidden_data>delete_trash>typing_work>outro_cta",
+    "stageSeq": "smartphone_giant>hacker_desk>presenter_stage>hacker_desk>holo_console>presenter_stage",
+    "createdAt": "2026-12-11T18:27:01.357Z"
+  },
+  {
+    "title": "Cara Kerja Chatbot AI Sebenarnya! #KecerdasanBuatan #Teknologi #Shorts",
+    "topic": "cara kerja chatbot AI: sebenarnya menebak kata berikutnya",
+    "category": "DUNIA AI",
+    "place": "cloud_datacenter",
+    "arcId": "detektif",
+    "hookId": "mitos",
+    "hook": "Kamu pasti percaya ini, padahal chatbot AI gak beneran mikir!",
+    "actionSeq": "intro_hook>hidden_data>delete_trash>shield_protect>hidden_data>outro_cta",
+    "stageSeq": "holo_console>cafe_table>smartphone_giant>presenter_stage>cafe_table>presenter_stage",
+    "createdAt": "2026-12-11T18:58:05.961Z"
+  },
+  {
+    "title": "Foto Polos Bisa Bocorin Alamat Rumah Kamu?! #PrivasiDigital #KeamananSiber #Shorts",
+    "topic": "metadata foto bisa membocorkan lokasi rumahmu",
+    "category": "PRIVASI DIGITAL",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "tanya",
+    "hook": "Yakin kirim foto santai dari kamarmu ke media sosial aman?",
+    "actionSeq": "intro_hook>shield_protect>delete_trash>shield_protect>typing_work>outro_cta",
+    "stageSeq": "smartphone_giant>presenter_stage>hacker_desk>holo_console>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-11T19:31:03.273Z"
+  },
+  {
+    "title": "Apa yang Terjadi Saat Ngetik google.com? #Teknologi #Internet #Shorts",
+    "topic": "apa yang terjadi dalam sedetik setelah kamu mengetik google.com",
+    "category": "RAHASIA INTERNET",
+    "place": "neon_cyber_lab",
+    "arcId": "serangan",
+    "hookId": "fakta",
+    "hook": "Ngetik nama web ternyata gak langsung bikin ponselmu terhubung ke internet!",
+    "actionSeq": "intro_hook>hacker_spy>typing_work>delete_trash>hacker_spy>outro_cta",
+    "stageSeq": "presenter_stage>cafe_table>holo_console>hacker_desk>presenter_stage>cafe_table",
+    "createdAt": "2026-12-11T23:38:12.762Z"
+  },
+  {
+    "title": "Pusat Data Mati Lampu, Data Kita Hilang? #CloudServer #Teknologi #Shorts",
+    "topic": "apa yang terjadi di pusat data saat listrik padam",
+    "category": "CLOUD & DATA",
+    "place": "storage_vault",
+    "arcId": "jebakan",
+    "hookId": "bayangkan",
+    "hook": "Bayangkan HP kamu tiba-tiba gagal melakukan sinkronisasi otomatis akibat pusat data padam!",
+    "actionSeq": "intro_hook>shield_protect>delete_trash>hacker_spy>delete_trash>outro_cta",
+    "stageSeq": "smartphone_giant>presenter_stage>holo_console>presenter_stage>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-12T03:05:39.334Z"
+  },
+  {
+    "title": "Cara Kerja Password Manager yang Bikin Akun Kebal! #KeamananDigital #CyberSecurity #Shorts",
+    "topic": "cara kerja password manager: satu kunci untuk semua",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "jejak",
+    "hookId": "peringatan",
+    "hook": "Awas, mencatat kata sandi sembarangan bikin akunmu langsung diincar peretas!",
+    "actionSeq": "intro_hook>shield_protect>typing_work>delete_trash>hidden_data>delete_trash>outro_cta",
+    "stageSeq": "holo_console>presenter_stage>holo_console>smartphone_giant>presenter_stage>holo_console>presenter_stage",
+    "createdAt": "2026-12-12T07:11:28.437Z"
+  },
+  {
+    "title": "Asal-Usul Bug Komputer Pertama di Dunia! #Teknologi #FaktaUnik #Shorts",
+    "topic": "kasus bug nyata pertama yang tercatat: seekor ngengat tersangkut di komputer Mark II tahun 1947",
+    "category": "FAKTA UNIK IT",
+    "place": "cloud_datacenter",
+    "arcId": "bedah",
+    "hookId": "kontras",
+    "hook": "Hewan sekecil serangga ternyata pernah melumpuhkan mesin komputer raksasa seukuran ruangan.",
+    "actionSeq": "intro_hook>typing_work>shield_protect>hidden_data>shield_protect>typing_work>outro_cta",
+    "stageSeq": "presenter_stage>hacker_desk>holo_console>cafe_table>presenter_stage>holo_console>presenter_stage",
+    "createdAt": "2026-12-12T11:16:15.294Z"
+  },
+  {
+    "title": "Kenapa Gembok HTTPS Belum Tentu Aman? #KeamananSiber #TipsInternet #Shorts",
+    "topic": "kenapa gembok HTTPS bukan jaminan situs itu aman",
+    "category": "RAHASIA INTERNET",
+    "place": "neon_cyber_lab",
+    "arcId": "serangan",
+    "hookId": "tanya",
+    "hook": "Sedang asyik belanja daring di kafe, yakin ikon gembok menjamin keamananmu?",
+    "actionSeq": "intro_hook>typing_work>shield_protect>hidden_data>typing_work>shield_protect>outro_cta",
+    "stageSeq": "presenter_stage>holo_console>smartphone_giant>presenter_stage>holo_console>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-12T15:21:30.489Z"
+  },
+  {
+    "title": "File Disandera Ransomware? Backup Penyelamatmu! #KeamananSiber #TechTips #Shorts",
+    "topic": "ransomware: file disandera, dan kenapa backup adalah penyelamat",
+    "category": "CLOUD & DATA",
+    "place": "storage_vault",
+    "arcId": "detektif",
+    "hookId": "cerita",
+    "hook": "Tugas akhirmu mendadak terkunci rapat dan minta tebusan uang ratusan juta rupiah.",
+    "actionSeq": "intro_hook>hacker_spy>hidden_data>shield_protect>hacker_spy>outro_cta",
+    "stageSeq": "presenter_stage>hacker_desk>smartphone_giant>presenter_stage>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-12T19:26:34.071Z"
+  },
+  {
+    "title": "Bahaya Password Sama di Banyak Akun! #KeamananSiber #TipsGadget #Shorts",
+    "topic": "kenapa memakai password yang sama di banyak akun itu bencana berantai",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "salah",
+    "hook": "Hampir semua orang salah di bagian ini karena menyamakan semua kata sandi!",
+    "actionSeq": "intro_hook>delete_trash>typing_work>shield_protect>typing_work>outro_cta",
+    "stageSeq": "presenter_stage>smartphone_giant>holo_console>presenter_stage>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-12T23:58:02.856Z"
+  },
+  {
+    "title": "Kenapa Wi-Fi 5GHz Lemah Nembus Tembok? #Teknologi #WiFi #Shorts",
+    "topic": "kenapa Wi-Fi 5GHz lebih kencang tapi jangkauannya lebih pendek",
+    "category": "WI-FI & JARINGAN",
+    "place": "neon_cyber_lab",
+    "arcId": "mitos",
+    "hookId": "peringatan",
+    "hook": "Stop paksa semua gawai selalu terhubung ke jalur 5 GHz!",
+    "actionSeq": "intro_hook>hidden_data>hacker_spy>typing_work>hidden_data>hacker_spy>outro_cta",
+    "stageSeq": "cafe_table>presenter_stage>hacker_desk>cafe_table>presenter_stage>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-13T04:02:15.358Z"
+  },
+  {
+    "title": "Cara Bersihkan Cache Tanpa Hapus Data! #TipsGadget #TutorialAndroid #Shorts",
+    "topic": "cara membersihkan cache tanpa merusak aplikasi",
+    "category": "TIPS & TRIK",
+    "place": "smartphone_lab",
+    "arcId": "jejak",
+    "hookId": "kontras",
+    "hook": "Menghapus berkas sampah sepele ternyata bisa bikin akun pentingmu mendadak terlempar!",
+    "actionSeq": "intro_hook>typing_work>delete_trash>hacker_spy>shield_protect>hacker_spy>outro_cta",
+    "stageSeq": "smartphone_giant>hacker_desk>holo_console>hacker_desk>smartphone_giant>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-13T08:06:55.479Z"
+  },
+  {
+    "title": "Awas! Pinjol Ilegal BISA Curi Kontak HP Kamu! 🚨 #PinjolIlegal #KeamananSiber #Shorts",
+    "topic": "pinjol ilegal dan akses kontak yang disalahgunakan",
+    "category": "PENIPUAN DIGITAL",
+    "place": "cyber_cafe",
+    "arcId": "bedah",
+    "hookId": "fakta",
+    "hook": "Aplikasi pinjol ilegal ternyata menyadap kontak ponselmu secara rahasia!",
+    "actionSeq": "intro_hook>delete_trash>shield_protect>delete_trash>typing_work>shield_protect>outro_cta",
+    "stageSeq": "smartphone_giant>hacker_desk>smartphone_giant>holo_console>hacker_desk>holo_console>presenter_stage",
+    "createdAt": "2026-12-13T11:26:28.642Z"
+  },
+  {
+    "title": "Awas Bahaya Cas HP di Tempat Umum! #JuiceJacking #KeamananHP #Shorts",
+    "topic": "bahaya mengisi baterai HP di charger atau colokan USB umum (juice jacking)",
+    "category": "KEAMANAN HP",
+    "place": "neon_cyber_lab",
+    "arcId": "sebelum",
+    "hookId": "tanya",
+    "hook": "Pernahkah kamu nekat langsung colok ponsel ke stasiun pengisian daya tempat umum?",
+    "actionSeq": "intro_hook>delete_trash>hidden_data>hacker_spy>typing_work>outro_cta",
+    "stageSeq": "smartphone_giant>holo_console>presenter_stage>hacker_desk>cafe_table>presenter_stage",
+    "createdAt": "2026-12-13T11:37:44.490Z"
+  },
+  {
+    "title": "Bahaya Rahasia Sinkronisasi Foto Otomatis! #CloudStorage #KeamananData #Shorts",
+    "topic": "sinkronisasi foto otomatis: nyaman tapi ada risikonya",
+    "category": "CLOUD & DATA",
+    "place": "storage_vault",
+    "arcId": "mitos",
+    "hookId": "cerita",
+    "hook": "Kamu baru memotret dokumen rahasia dan merasa semuanya aman di galeri?",
+    "actionSeq": "intro_hook>shield_protect>delete_trash>hacker_spy>delete_trash>hidden_data>outro_cta",
+    "stageSeq": "smartphone_giant>holo_console>hacker_desk>cafe_table>hacker_desk>holo_console>presenter_stage",
+    "createdAt": "2026-12-13T12:47:08.358Z"
+  },
+  {
+    "title": "Kenapa Iklan Tahu Apa yang Kamu Bahas? Ini Rahasianya! #Shorts #InfiniteIT",
+    "topic": "apa itu cookie dan kenapa iklan terasa seperti menguping",
+    "category": "RAHASIA INTERNET",
+    "place": "cloud_datacenter",
+    "arcId": "jebakan",
+    "hookId": "peringatan",
+    "hook": "Awas! HP kamu seolah menguping percakapanmu padahal ini ulah cookie browser!",
+    "actionSeq": "intro_hook>hidden_data>hacker_spy>delete_trash>shield_protect>delete_trash>outro_cta",
+    "stageSeq": "holo_console>presenter_stage>hacker_desk>smartphone_giant>presenter_stage>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-13T13:51:31.208Z"
+  },
+  {
+    "title": "HP 8 GB Masih Bisa Lemot? Ini Bedanya RAM dan Storage! #TipsGadget #Shorts",
+    "topic": "RAM vs penyimpanan: kenapa HP 8 GB masih bisa lemot",
+    "category": "FAKTA HARDWARE",
+    "place": "neon_cyber_lab",
+    "arcId": "serangan",
+    "hookId": "salah",
+    "hook": "Hampir semua orang salah kaprah mengira RAM besar selalu bikin HP ngebut!",
+    "actionSeq": "intro_hook>shield_protect>typing_work>hacker_spy>typing_work>outro_cta",
+    "stageSeq": "presenter_stage>smartphone_giant>cafe_table>presenter_stage>holo_console>presenter_stage",
+    "createdAt": "2026-12-13T17:30:28.568Z"
+  },
+  {
+    "title": "Kenapa Wajib Restart HP Seminggu Sekali? #TipsHP #Teknologi #Shorts",
+    "topic": "kenapa restart HP seminggu sekali itu bermanfaat",
+    "category": "TIPS & TRIK",
+    "place": "smartphone_lab",
+    "arcId": "detektif",
+    "hookId": "kontras",
+    "hook": "HP mulai lelet padahal memori lega? Hal sepele ini dampaknya luar biasa!",
+    "actionSeq": "intro_hook>delete_trash>hidden_data>hacker_spy>delete_trash>shield_protect>outro_cta",
+    "stageSeq": "holo_console>hacker_desk>holo_console>presenter_stage>hacker_desk>presenter_stage>holo_console",
+    "createdAt": "2026-12-13T18:03:34.769Z"
+  },
+  {
+    "title": "Awas Modus Kurir Minta Kode OTP! #InfiniteIT #Edukasi #Shorts",
+    "topic": "telepon kurir paket yang meminta kode: ini modusnya",
+    "category": "PENIPUAN DIGITAL",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "mitos",
+    "hook": "Kamu pasti percaya telepon dari kurir paket itu selalu aman, padahal ini jebakan!",
+    "actionSeq": "intro_hook>hidden_data>typing_work>hidden_data>delete_trash>outro_cta",
+    "stageSeq": "holo_console>smartphone_giant>hacker_desk>holo_console>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-14T02:43:02.143Z"
+  }
+]

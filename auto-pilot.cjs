@@ -1,0 +1,2139 @@
+const fs = require('fs');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+const { google } = require('googleapis');
+
+// ============================================================================
+// 1. MUAT KONFIGURASI .ENV (BERSIHKAN BOM & SPASI TERSEMBUNYI)
+// ============================================================================
+function loadEnvFile() {
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+  const content = fs.readFileSync(envPath, 'utf8').replace(/^\uFEFF/, '');
+  const lines = content.split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+    if (key) process.env[key] = val;
+  }
+}
+loadEnvFile();
+
+const GEMINI_KEYS = [
+  ...(process.env.GEMINI_API_KEYS || '').split(','),
+  process.env.GEMINI_API_KEY || '',
+]
+  .map((k) => k.trim())
+  .filter((k, idx, arr) => k && !k.startsWith('ISI_') && arr.indexOf(k) === idx);
+
+let keyCursor = 0;
+
+const splitList = (v) =>
+  String(v)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const TEXT_MODELS = splitList(process.env.TEXT_MODELS || 'gemini-3.8-flash,gemini-3.8-flash-lite');
+const TTS_MODELS = splitList(process.env.TTS_MODELS || 'gemini-3.8-flash-tts');
+
+const DRIVE_FOLDER_ID = (process.env.DRIVE_FOLDER_ID || '').trim();
+const INTERVAL_HOURS = Math.max(0.1, Number(process.env.INTERVAL_HOURS) || 3);
+const INTERVAL_MS = INTERVAL_HOURS * 60 * 60 * 1000;
+
+// ===== JADWAL JAM RAMAI (waktu lokal laptop; set zona waktu Windows ke WITA) =====
+// PRODUCE_TIMES: jam mulai produksi. PUBLISH_TIMES: jam video tayang (publishAt). Kosongkan PRODUCE_TIMES untuk pakai INTERVAL_HOURS.
+function parseTimes(v) {
+  return String(v || '')
+    .split(',')
+    .map((t) => t.trim().match(/^(\d{1,2}):(\d{2})$/))
+    .filter(Boolean)
+    .map((m) => Number(m[1]) * 60 + Number(m[2]))
+    .filter((x) => x >= 0 && x < 1440)
+    .sort((a, b) => a - b);
+}
+const PRODUCE_TIMES = parseTimes(process.env.PRODUCE_TIMES);
+const PUBLISH_TIMES = parseTimes(process.env.PUBLISH_TIMES);
+function nextClockTime(minutesList, afterMs) {
+  const base = new Date(afterMs);
+  for (let d = 0; d < 3; d++) {
+    for (const m of minutesList) {
+      const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, Math.floor(m / 60), m % 60, 0, 0).getTime();
+      if (t > afterMs) return t;
+    }
+  }
+  return afterMs + 12 * 3600 * 1000;
+}
+const SLOT_FILE = path.join(__dirname, 'publish_slots.json');
+// Ambil jadwal tayang yang BENAR-BENAR ada di YouTube (video yang sudah kamu hapus otomatis tidak dihitung, jadi slot kosong terisi lagi)
+async function getScheduledSlots(youtube) {
+  const ch = await youtube.channels.list({ part: 'contentDetails', mine: true });
+  const uploads = ch.data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploads) throw new Error('playlist unggahan tidak ditemukan');
+  const ids = [];
+  let token;
+  for (let page = 0; page < 3; page++) {
+    const r = await youtube.playlistItems.list({ part: 'contentDetails', playlistId: uploads, maxResults: 50, pageToken: token });
+    (r.data.items || []).forEach((i) => i.contentDetails?.videoId && ids.push(i.contentDetails.videoId));
+    token = r.data.nextPageToken;
+    if (!token) break;
+  }
+  const slots = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const v = await youtube.videos.list({ part: 'status', id: ids.slice(i, i + 50).join(',') });
+    for (const it of v.data.items || []) {
+      const pa = it.status?.publishAt;
+      if (pa && Date.parse(pa) > Date.now() - 60 * 1000) slots.push(Date.parse(pa));
+    }
+  }
+  return slots.sort((x, y) => x - y);
+}
+
+async function claimPublishSlot(youtube) {
+  if (!PUBLISH_TIMES.length) return null;
+  let occupied = null;
+  try {
+    occupied = await getScheduledSlots(youtube);
+  } catch (err) {
+    console.warn(`   ⚠️ Tidak bisa membaca jadwal dari YouTube (${String(err.message).slice(0, 80)}), memakai catatan lokal.`);
+  }
+  let slot = null;
+  if (occupied) {
+    let t = Date.now() + 20 * 60 * 1000;
+    for (let i = 0; i < 60; i++) {
+      const cand = nextClockTime(PUBLISH_TIMES, t);
+      if (!occupied.some((o) => Math.abs(o - cand) < 45 * 60 * 1000)) { slot = cand; break; }
+      t = cand;
+    }
+  }
+  if (!slot) {
+    let last = 0;
+    try { last = Number(JSON.parse(fs.readFileSync(SLOT_FILE, 'utf8')).last) || 0; } catch (_) {}
+    slot = nextClockTime(PUBLISH_TIMES, Math.max(Date.now() + 20 * 60 * 1000, last));
+  }
+  try { fs.writeFileSync(SLOT_FILE, JSON.stringify({ last: Math.max(slot, lastPublishSlot()) })); } catch (_) {}
+  return slot;
+}
+// Slot tayang terakhir yang tercatat lokal (cadangan bila YouTube tidak bisa dibaca)
+function lastPublishSlot() {
+  try { return Number(JSON.parse(fs.readFileSync(SLOT_FILE, 'utf8')).last) || 0; } catch (_) { return 0; }
+}
+const MAX_QUEUE_HOURS = Number(process.env.MAX_QUEUE_HOURS) > 0 ? Number(process.env.MAX_QUEUE_HOURS) : 30;
+// Mode "sekali jalan" (untuk GitHub Actions): cek antrian, produksi jika perlu, lalu keluar. Aktif dengan --once atau RUN_ONCE=true.
+const ONCE_MODE = process.argv.includes('--once') || String(process.env.RUN_ONCE || '').toLowerCase() === 'true';
+const MAX_QUEUE_SLOTS = Number(process.env.MAX_QUEUE_SLOTS || process.env.QUEUE_TARGET) > 0 ? Number(process.env.MAX_QUEUE_SLOTS || process.env.QUEUE_TARGET) : ONCE_MODE ? 3 : 5;
+// true = video terjadwal di YouTube sudah cukup banyak, produksi ditunda
+async function queueIsFull() {
+  if (!PUBLISH_TIMES.length) return false;
+  try {
+    const auth = buildOAuthClient(YT_TOKEN_PATH);
+    if (auth) {
+      const slots = await getScheduledSlots(google.youtube({ version: 'v3', auth }));
+      globalThis.__queueCount = slots.length;
+      return slots.length >= MAX_QUEUE_SLOTS;
+    }
+  } catch (err) {
+    console.warn(`⚠️ Cek antrian YouTube gagal (${String(err.message).slice(0, 80)}), pakai catatan lokal.`);
+  }
+  return lastPublishSlot() > Date.now() + MAX_QUEUE_HOURS * 3600 * 1000;
+}
+const RETRY_MINUTES = Math.max(1, Number(process.env.RETRY_MINUTES) || 10);
+const RETRY_MS = RETRY_MINUTES * 60 * 1000;
+const KEEP_DAYS = Math.max(1, Number(process.env.KEEP_DAYS) || 7);
+const KEEP_LOCAL = String(process.env.KEEP_LOCAL || 'false').toLowerCase() === 'true';
+const TTS_VOICE = (process.env.TTS_VOICE || 'Puck').trim();
+const TTS_STYLE = (
+  process.env.TTS_STYLE ||
+  'Say in an energetic, expressive content creator voice'
+).trim();
+const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'true').toLowerCase() === 'true';
+const EMOTION_STYLE = {
+  penasaran: 'curious and teasing',
+  kaget: 'shocked and dramatic',
+  serius: 'serious and convincing',
+  semangat: 'excited and cheerful',
+  santai: 'relaxed and friendly',
+};
+const TTS_PER_SCENE = String(process.env.TTS_PER_SCENE || 'true').toLowerCase() === 'true';
+
+// Upload YouTube (Default: Public & Konten AI = true)
+const YT_UPLOAD = String(process.env.YOUTUBE_UPLOAD || 'false').toLowerCase() === 'true';
+const YT_PRIVACY = ['private', 'unlisted', 'public'].includes((process.env.YOUTUBE_PRIVACY || '').trim())
+  ? process.env.YOUTUBE_PRIVACY.trim()
+  : 'public';
+const YT_SYNTHETIC_MEDIA = String(process.env.YOUTUBE_SYNTHETIC_MEDIA || 'true').toLowerCase() === 'true';
+const YT_AUTO_COMMENT = String(process.env.YOUTUBE_AUTO_COMMENT || 'true').toLowerCase() === 'true';
+
+// Kunci durasi video pendek maksimal 37 detik
+const OUTRO_SEC = Math.min(4, Math.max(1.8, Number(process.env.OUTRO_SEC) || 2.5));
+// Durasi mengikuti suara. Batas ini hanya pengaman (Shorts maksimal 3 menit), bukan pemotong.
+// (Variabel lama MAX_VIDEO_SEC di .env sengaja DIABAIKAN agar tidak memotong video lagi.)
+const MAX_VIDEO_SEC = Math.min(175, Math.max(60, Number(process.env.VIDEO_HARD_CAP_SEC) || 175));
+// Target durasi total video (detik). Jika suara + outro lebih pendek, kartu penutup diperpanjang (maks 4.5 dtk)
+const TARGET_VIDEO_SEC = Math.min(MAX_VIDEO_SEC, Math.max(20, Number(process.env.TARGET_VIDEO_SEC) || 35.5));
+// Kecepatan bicara TTS dipelajari dari hasil nyata (kata/detik) supaya jumlah kata naskah pas dan suara TIDAK perlu dipercepat.
+const TTS_RATE_FILE = path.join(__dirname, 'tts_rate.json');
+const VOICE_GOAL_SEC = Number(process.env.VOICE_GOAL_SEC) || 31.5;
+function loadWps() {
+  try {
+    const v = Number(JSON.parse(fs.readFileSync(TTS_RATE_FILE, 'utf8')).wps);
+    if (v > 1.2 && v < 3.2) return v;
+  } catch (_) {}
+  return 1.8; // perkiraan awal yang konservatif
+}
+function saveWps(measured) {
+  if (!(measured > 1.0 && measured < 3.5)) return;
+  const prev = loadWps();
+  const next = Number((prev * 0.4 + measured * 0.6).toFixed(3));
+  try { fs.writeFileSync(TTS_RATE_FILE, JSON.stringify({ wps: next, updatedAt: new Date().toISOString() })); } catch (_) {}
+}
+function targetWords() { return Math.round(loadWps() * VOICE_GOAL_SEC); }
+const wordRange = () => ({ min: 30, max: Math.max(160, targetWords() * 2.2) });
+
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const OUT_DIR = path.join(__dirname, 'out');
+const HISTORY_PATH = path.join(__dirname, 'history.json');
+const PENDING_PATH = path.join(__dirname, 'pending_uploads.json');
+const CREDENTIALS_PATH = path.join(__dirname, 'credentials.json');
+const TOKEN_PATH = path.join(__dirname, 'token.json');
+const YT_TOKEN_PATH = path.join(__dirname, 'youtube-token.json');
+
+fs.mkdirSync(OUT_DIR, { recursive: true });
+fs.mkdirSync(PUBLIC_DIR, { recursive: true });
+
+const VALID_ACTIONS = [
+  'intro_hook',
+  'hidden_data',
+  'delete_trash',
+  'typing_work',
+  'hacker_spy',
+  'shield_protect',
+  'outro_cta',
+];
+const MIDDLE_ACTIONS = VALID_ACTIONS.filter((a) => a !== 'intro_hook' && a !== 'outro_cta');
+const VALID_STAGES = ['presenter_stage', 'smartphone_giant', 'cafe_table', 'hacker_desk', 'holo_console'];
+const VALID_PLACES = [
+  'storage_vault',
+  'cyber_cafe',
+  'cloud_datacenter',
+  'smartphone_lab',
+  'modern_studio',
+  'neon_cyber_lab',
+];
+const VALID_UI_TYPES = ['terminal', 'log', 'metric', 'status'];
+const VALID_SHOTS = ['standard', 'close_up', 'low_angle', 'high_angle', 'orbit'];
+const VALID_PROPS = [
+  'router',
+  'padlock',
+  'cloud',
+  'battery',
+  'qr',
+  'key',
+  'magnifier',
+  'chip',
+  'shield',
+  'phone',
+  'cube',
+  'server_rack',
+  'satellite',
+  'usb_cable',
+  'cctv_eye',
+  'bug_bot',
+  'warning_cone',
+  'brain_ai',
+  'moth',
+  'keyboard',
+  'mouse',
+  'drone',
+  'headphone',
+  'camera',
+  'clock',
+  'laptop',
+  'charger',
+  'power_bank',
+  'charging_station',
+  'usb_stick',
+  'wifi',
+  'credit_card',
+  'envelope',
+  'folder',
+  'globe',
+  'database',
+  'fingerprint',
+  'bell',
+  'trash_bin',
+  'contacts',
+  'money',
+  'speech_bubble',
+  'gear',
+  'flame',
+];
+
+const PROP_VISUAL_DESC = {
+  router: 'a glowing futuristic Wi-Fi router emitting pulsing cyan and red signal waves',
+  padlock: 'a heavy glowing 3D digital padlock with neon circuit lines and warning sparks',
+  cloud: 'a luminous 3D cyber cloud storage core connected to glowing data beams',
+  battery: 'a glowing 3D smartphone battery icon overheating with red warning bars and sparks',
+  qr: 'a floating 3D smartphone scanning a suspicious glowing red QR code sign',
+  key: 'a glowing golden-cyan 3D cryptographic master key with security lock rings',
+  magnifier: 'a high-tech 3D magnifying glass inspecting hidden glowing data files',
+  chip: 'a glowing 3D smartphone microchip processor overheating with fire and smoke',
+  shield: 'a luminous cyan-emerald 3D cyber security shield blocking red threat beams',
+  phone: 'a 3D smartphone tilted dynamically with a glowing microchip, warning triangle sign, heat waves, and smoke',
+  cube: 'a glowing translucent 3D data cube revealing hidden binary layers inside',
+  server_rack: 'a glowing 3D cyber server rack with flashing red alert LEDs and data cables',
+  satellite: 'a 3D orbital communication satellite beaming down glowing signal rays',
+  usb_cable: 'a 3D USB charging cable plugged into a glowing public port with red malware sparks',
+  cctv_eye: 'a sleek 3D cyber surveillance camera lens glowing red while scanning',
+  bug_bot: 'a glowing red 3D cyber bug virus creature crawling out of a digital screen',
+  warning_cone: 'a glowing 3D cyber hazard warning sign with electric sparks',
+  brain_ai: 'a glowing holographic 3D AI neural brain core with pulsing nodes',
+  moth: 'a glowing 3D moth insect inside a vintage relay computer circuit with a magnifying glass',
+  keyboard: 'a glowing backlit 3D mechanical keyboard capturing floating password icons',
+  mouse: 'a sleek glowing 3D cyber mouse clicking a suspicious pop-up window',
+  drone: 'a futuristic 3D mini surveillance drone hovering with a glowing scanner light',
+  headphone: 'sleek glowing 3D wireless headphones emitting visible audio wave rings',
+  camera: 'a glowing 3D webcam lens with a red recording indicator light',
+  clock: 'a glowing 3D digital stopwatch timer with fast-spinning neon hands',
+  laptop: 'a 3D laptop displaying a red hacker alert skull and glowing data streams',
+};
+
+const PROP_KEYWORDS = [
+  ['charging_station', /stasiun (pengisian|cas)|cas(nya)? (di )?tempat umum|charging station|colok(an)? (umum|publik)|cas umum/i],
+  ['power_bank', /power ?bank/i],
+  ['charger', /charger|adaptor|adapter|kepala cas|colokan listrik/i],
+  ['usb_stick', /flash ?disk|usb ?stick|pen ?drive/i],
+  ['credit_card', /kartu kredit|kartu debit|\batm\b|cvv|kartu bank|pembayaran/i],
+  ['money', /\b(uang|pinjol|pinjaman|rupiah|tebusan|transfer|saldo|investasi|judi)\b/i],
+  ['envelope', /e-?mail|surel|spam|inbox|kotak masuk/i],
+  ['contacts', /kontak|nomor telepon|daftar nomor/i],
+  ['speech_bubble', /pesan|chat|whatsapp|sms|\bdm\b|komentar|obrolan/i],
+  ['fingerprint', /sidik jari|biometrik|face id|wajah/i],
+  ['bell', /notifikasi|pemberitahuan|alarm|pop-?up/i],
+  ['trash_bin', /\b(sampah|hapus|menghapus|cache|bersihkan)\b/i],
+  ['folder', /\bfile\b|berkas|folder|dokumen|backup|cadangan/i],
+  ['database', /database|basis data|penyimpanan data|bocor(an)? data/i],
+  ['globe', /internet|\bweb\b|situs|website|browser|dns|domain/i],
+  ['gear', /pengaturan|setting|konfigurasi|update|pembaruan|sistem operasi/i],
+  ['flame', /\b(panas|overheat|terbakar|api)\b/i],
+  ['wifi', /sinyal wi-?fi|wi-?fi publik|wifi gratis|hotspot/i],
+  ['moth', /ngengat|serangga|moth/i],
+  ['drone', /drone/i],
+  ['headphone', /headphone|earphone|headset|bluetooth|speaker/i],
+  ['keyboard', /keyboard|papan ketik|mengetik|keylogger|kata sandi|password/i],
+  ['mouse', /\bmouse\b|klik|kursor/i],
+  ['camera', /webcam|kamera depan|kamera hp|kamera laptop|foto|selfie/i],
+  ['router', /wi-?fi|wifi|router|hotspot|jaringan/i],
+  ['cctv_eye', /cctv|pengintai|diintip|mengintip/i],
+  ['clock', /\bjam\b|waktu|detik|menit|durasi|lambat|nunggu|loading/i],
+  ['laptop', /laptop|notebook|komputer|\bpc\b/i],
+  ['battery', /baterai|battery|charger|\bcas\b|daya/i],
+  ['usb_cable', /\busb\b|kabel|colokan/i],
+  ['qr', /qr/i],
+  ['satellite', /satelit|gps|sinyal|lokasi/i],
+  ['server_rack', /server|data ?center|pusat data/i],
+  ['cloud', /\bcloud\b|klaud|awan|penyimpanan online/i],
+  ['brain_ai', /\bai\b|ei ai|kecerdasan buatan|chatbot|robot/i],
+  ['padlock', /enkripsi|gembok|vpn|terkunci|dikunci/i],
+  ['key', /kunci|otp|autentikasi/i],
+  ['bug_bot', /malware|virus|bug|trojan|ransomware|peretas|hacker/i],
+  ['warning_cone', /peringatan|bahaya|phishing|penipuan|scam|waspada/i],
+  ['magnifier', /cari|mencari|periksa|selidik|jejak/i],
+  ['chip', /chip|prosesor|cpu|memori|\bram\b/i],
+  ['phone', /\bhp\b|ponsel|smartphone|aplikasi|android|iphone/i],
+];
+
+function matchPropByText(text, exclude) {
+  for (const [name, re] of PROP_KEYWORDS) {
+    if (name !== exclude && re.test(text)) return name;
+  }
+  return '';
+}
+
+const ACTION_HINTS = {
+  intro_hook: 'HOOK pembuka: harus menahan penonton dalam 2 detik pertama',
+  hidden_data: 'ungkap sesuatu yang tersembunyi / tidak disadari orang',
+  delete_trash: 'proses menghapus, membersihkan, atau memblokir sesuatu',
+  typing_work: 'proses mengatur / mengetik / mengonfigurasi di balik layar',
+  hacker_spy: 'ancaman atau penyusup muncul, suasana tegang',
+  shield_protect: 'solusi / perlindungan / langkah aman yang bisa langsung dipraktikkan',
+  outro_cta: 'penutup: pertanyaan ajakan komentar yang nyambung ke hook (efek loop), bukan sekadar "follow"',
+};
+
+const STAGE_PREF = {
+  intro_hook: ['presenter_stage', 'smartphone_giant', 'holo_console', 'cafe_table'],
+  hidden_data: ['holo_console', 'smartphone_giant', 'cafe_table', 'presenter_stage'],
+  delete_trash: ['hacker_desk', 'holo_console', 'smartphone_giant'],
+  typing_work: ['hacker_desk', 'holo_console', 'cafe_table'],
+  hacker_spy: ['hacker_desk', 'presenter_stage', 'cafe_table'],
+  shield_protect: ['holo_console', 'presenter_stage', 'smartphone_giant'],
+  outro_cta: ['presenter_stage'],
+};
+
+// ============================================================================
+// BANK TOPIK, ALUR, DAN GAYA HOOK
+// ============================================================================
+const TOPIC_BANK = [
+  {
+    category: 'KEAMANAN HP',
+    places: ['smartphone_lab', 'neon_cyber_lab', 'modern_studio'],
+    props: ['phone', 'usb_cable', 'bug_bot', 'padlock'],
+    topics: [
+      'kenapa aplikasi senter minta akses kontak dan lokasi',
+      'bahaya mengisi baterai HP di charger atau colokan USB umum (juice jacking)',
+      'apa yang terjadi kalau kamu menginstal file APK dari link WhatsApp',
+      'kenapa kode OTP tidak boleh dibagikan walau yang minta mengaku dari bank',
+      'sidik jari, PIN, atau pola: mana yang paling mudah dibobol',
+      'cara kerja SIM swap sampai nomor WhatsApp bisa diambil alih',
+    ],
+  },
+  {
+    category: 'WI-FI & JARINGAN',
+    places: ['cyber_cafe', 'neon_cyber_lab', 'modern_studio'],
+    props: ['router', 'satellite', 'cctv_eye', 'warning_cone'],
+    topics: [
+      'apa saja yang bisa dilihat orang lain saat kamu memakai Wi-Fi gratis di kafe',
+      'kenapa Wi-Fi 5GHz lebih kencang tapi jangkauannya lebih pendek',
+      'Evil Twin: Wi-Fi palsu dengan nama persis sama dengan kafe',
+      'apa itu VPN sebenarnya dan kapan VPN tidak berguna',
+      'kenapa ping tinggi bikin game lag padahal internet kencang',
+      'bahaya password router yang masih bawaan pabrik',
+    ],
+  },
+  {
+    category: 'RAHASIA INTERNET',
+    places: ['cloud_datacenter', 'neon_cyber_lab', 'modern_studio'],
+    props: ['cloud', 'server_rack', 'satellite', 'padlock'],
+    topics: [
+      'apa yang terjadi dalam sedetik setelah kamu mengetik google.com',
+      'DNS itu buku telepon internet, dan bisa dipalsukan',
+      'kenapa website bisa tumbang saat diserbu jutaan permintaan (DDoS)',
+      'apa itu cookie dan kenapa iklan terasa seperti menguping',
+      'mode incognito bukan anonim: siapa yang masih bisa melihat aktivitasmu',
+      'kenapa gembok HTTPS bukan jaminan situs itu aman',
+    ],
+  },
+  {
+    category: 'FAKTA HARDWARE',
+    places: ['smartphone_lab', 'storage_vault', 'neon_cyber_lab'],
+    props: ['chip', 'battery', 'usb_cable', 'server_rack'],
+    topics: [
+      'kenapa baterai HP cepat rusak kalau selalu dicas sampai 100 persen',
+      'kenapa HP panas saat main game dan apa yang terjadi di dalam chip',
+      'RAM vs penyimpanan: kenapa HP 8 GB masih bisa lemot',
+      'SSD vs HDD: kenapa bedanya terasa banget',
+      'kenapa laptop jadi lemot setelah dua tahun padahal bukan karena umur',
+      'thermal paste: pasta murah yang bisa menyelamatkan laptop panas',
+    ],
+  },
+  {
+    category: 'PRIVASI DIGITAL',
+    places: ['modern_studio', 'cyber_cafe', 'neon_cyber_lab'],
+    props: ['magnifier', 'cctv_eye', 'padlock', 'phone'],
+    topics: [
+      'data apa saja yang dikumpulkan aplikasi media sosial tentangmu',
+      'metadata foto bisa membocorkan lokasi rumahmu',
+      'kenapa menekan terima semua cookie bukan ide bagus',
+      'data wajah dari face unlock: disimpan di mana',
+      'siapa saja yang bisa melihat riwayat browsermu',
+      'kenapa alamat email bisa dipakai untuk melacakmu',
+    ],
+  },
+  {
+    category: 'PENIPUAN DIGITAL',
+    places: ['cyber_cafe', 'modern_studio', 'smartphone_lab'],
+    props: ['qr', 'warning_cone', 'bug_bot', 'cctv_eye'],
+    topics: [
+      'cara mengenali link phishing dalam tiga detik',
+      'QR code palsu di parkiran dan restoran (quishing)',
+      'telepon kurir paket yang meminta kode: ini modusnya',
+      'pinjol ilegal dan akses kontak yang disalahgunakan',
+      'kenapa pesan kamu menang hadiah selalu jebakan',
+      'suara palsu buatan AI: orang terdekatmu bisa ditiru dalam hitungan detik',
+    ],
+  },
+  {
+    category: 'DUNIA AI',
+    places: ['neon_cyber_lab', 'modern_studio', 'cloud_datacenter'],
+    props: ['brain_ai', 'chip', 'server_rack', 'cube'],
+    topics: [
+      'cara kerja chatbot AI: sebenarnya menebak kata berikutnya',
+      'kenapa AI bisa ngarang jawaban dengan percaya diri (halusinasi)',
+      'cara AI membuat gambar: dari bintik acak menjadi foto',
+      'apa yang terjadi dengan data yang kamu curhatkan ke chatbot',
+      'bagaimana AI mengenali wajah dalam hitungan milidetik',
+      'kenapa cara bertanya mengubah total kualitas jawaban AI',
+    ],
+  },
+  {
+    category: 'CLOUD & DATA',
+    places: ['cloud_datacenter', 'storage_vault'],
+    props: ['cloud', 'server_rack', 'bug_bot', 'padlock'],
+    topics: [
+      'cloud itu sebenarnya komputer milik orang lain',
+      'kenapa file yang sudah dihapus belum benar-benar hilang',
+      'aturan backup 3-2-1: sederhana tapi menyelamatkan datamu',
+      'apa yang terjadi di pusat data saat listrik padam',
+      'sinkronisasi foto otomatis: nyaman tapi ada risikonya',
+      'ransomware: file disandera, dan kenapa backup adalah penyelamat',
+    ],
+  },
+  {
+    category: 'PASSWORD & AKUN',
+    places: ['storage_vault', 'neon_cyber_lab', 'modern_studio'],
+    props: ['key', 'padlock', 'warning_cone', 'magnifier'],
+    topics: [
+      'kenapa password panjang lebih kuat daripada password rumit',
+      'cara kerja password manager: satu kunci untuk semua',
+      'verifikasi dua langkah: kenapa kode lewat SMS paling lemah',
+      'cara mengecek apakah emailmu pernah bocor dalam kebocoran data',
+      'passkey: kenapa password mulai ditinggalkan',
+      'kenapa memakai password yang sama di banyak akun itu bencana berantai',
+    ],
+  },
+  {
+    category: 'TIPS & TRIK',
+    places: ['smartphone_lab', 'modern_studio', 'neon_cyber_lab'],
+    props: ['cube', 'chip', 'battery', 'usb_cable'],
+    topics: [
+      'shortcut keyboard yang menghemat berjam-jam',
+      'fitur tersembunyi di HP yang jarang disadari',
+      'tanda HP terinfeksi malware: baterai boros dan data bocor',
+      'cara membersihkan cache tanpa merusak aplikasi',
+      'kenapa restart HP seminggu sekali itu bermanfaat',
+      'cara membuat internet terasa lebih cepat dengan mengganti DNS',
+    ],
+  },
+  {
+    category: 'FAKTA UNIK IT',
+    places: ['cloud_datacenter', 'storage_vault', 'neon_cyber_lab'],
+    props: ['satellite', 'bug_bot', 'usb_cable', 'chip'],
+    topics: [
+      'kasus bug nyata pertama yang tercatat: seekor ngengat tersangkut di komputer Mark II tahun 1947',
+      'kabel bawah laut yang menyambung internet antar benua',
+      'kenapa Starlink bisa membawa internet sampai pelosok',
+      'bagaimana GPS tahu posisimu tanpa memakai internet',
+      'susunan keyboard QWERTY: mitos dan fakta di baliknya',
+      'kenapa kabel USB selalu salah colok di percobaan pertama',
+    ],
+  },
+];
+
+const ARCS = [
+  {
+    id: 'mitos',
+    text: 'ALUR MITOS VS FAKTA: mulai dengan kebiasaan umum yang dikira aman, patahkan dengan bukti teknis di layar, lalu tunjukkan cara kerja aslinya.',
+  },
+  {
+    id: 'serangan',
+    text: 'ALUR SIMULASI SERANGAN: mulai dengan skenario kejadian di tempat umum, tunjukkan langkah penyerang/sistem di balik layar, lalu tutup dengan langkah pertahanan.',
+  },
+  {
+    id: 'bedah',
+    text: 'ALUR BEDAH MESIN: ikuti apa yang terjadi di dalam server/HP dalam hitungan milidetik, langkah demi langkah, lalu beri kesimpulan praktis.',
+  },
+  {
+    id: 'jebakan',
+    text: 'ALUR JEBAKAN SEHARI-HARI: mulai dengan peringatan tentang fitur bawaan HP/laptop, tunjukkan celah tersembunyinya, lalu berikan setelan yang mengatasinya.',
+  },
+  {
+    id: 'detektif',
+    text: 'ALUR DETEKTIF: mulai dari gejala yang sering dialami, telusuri petunjuk satu per satu, ungkap penyebab sebenarnya, lalu beri solusinya.',
+  },
+  {
+    id: 'sebelum',
+    text: 'ALUR SEBELUM-SESUDAH: tunjukkan kondisi yang berbahaya/lambat/boros, ubah satu setelan, lalu tunjukkan hasil yang jauh lebih baik.',
+  },
+  {
+    id: 'jejak',
+    text: 'ALUR JEJAK DATA: ikuti perjalanan satu data/pesan dari awal sampai tujuan, tunjukkan titik rawan di setiap pemberhentian.',
+  },
+];
+
+const HOOKS = [
+  { id: 'tanya', text: 'PERTANYAAN PROVOKATIF singkat yang jawabannya bikin penasaran.' },
+  { id: 'fakta', text: 'FAKTA MENGEJUTKAN (tanpa angka karangan) yang berlawanan dengan dugaan orang.' },
+  { id: 'peringatan', text: 'PERINGATAN KERAS singkat yang membuat penonton langsung waspada.' },
+  { id: 'mitos', text: 'TEBAKAN MITOS: "Kamu pasti percaya ini, padahal..."' },
+  { id: 'cerita', text: 'MINI CERITA satu kalimat pendek tentang kejadian sehari-hari yang relatable.' },
+  { id: 'salah', text: 'KESALAHAN UMUM: "Hampir semua orang salah di bagian ini..."' },
+  { id: 'bayangkan', text: 'SKENARIO BAYANGKAN: "Bayangkan HP kamu tiba-tiba..."' },
+  { id: 'kontras', text: 'KONTRAS: hal yang kelihatan sepele tapi ternyata berdampak besar.' },
+];
+
+const randItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function pickAvoiding(list, recentIds) {
+  const fresh = list.filter((x) => !recentIds.includes(x.id));
+  return randItem(fresh.length ? fresh : list);
+}
+
+// ============================================================================
+// HELPER: PANGGIL GEMINI DENGAN FAILOVER & RETRY PINTAR
+// ============================================================================
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+const BACKOFF_MS = [0, 5000, 15000, 30000];
+const disabledEndpoints = new Set();
+const modelCooldown = new Map();
+
+async function callGeminiWithFailover(models, bodyPayload, timeoutMs = 60000) {
+  if (GEMINI_KEYS.length === 0) {
+    throw new Error('GEMINI_API_KEYS belum diisi di file .env!');
+  }
+
+  const totalKeys = GEMINI_KEYS.length;
+  const endpoints = [
+    {
+      id: 'ai-studio',
+      url: (m) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+    },
+    {
+      id: 'vertex',
+      url: (m) => `https://aiplatform.googleapis.com/v1/publishers/google/models/${m}:generateContent`,
+    },
+  ];
+
+  let firstErr = null;
+  let lastErr = null;
+
+  for (let round = 0; round < BACKOFF_MS.length; round++) {
+    if (BACKOFF_MS[round] > 0) {
+      console.warn(
+        `⏳ Server Gemini sibuk, menunggu ${BACKOFF_MS[round] / 1000} detik lalu coba lagi (putaran ${round + 1}/${BACKOFF_MS.length})...`
+      );
+      await sleep(BACKOFF_MS[round]);
+    }
+
+    let sawRetryable = false;
+
+    const nowTs = Date.now();
+    const readyModels = models.filter((m) => (modelCooldown.get(m) || 0) <= nowTs);
+    const sweepModels = readyModels.length ? readyModels : models;
+    if (round === 0 && readyModels.length && readyModels.length < models.length) {
+      const resting = models.filter((m) => !readyModels.includes(m));
+      console.warn(`ℹ️ Model sedang istirahat karena sibuk, dilewati dulu: ${resting.join(', ')}`);
+    }
+
+    for (const ep of endpoints) {
+      if (disabledEndpoints.has(ep.id)) continue;
+
+      for (const modelName of sweepModels) {
+        if (disabledEndpoints.has(ep.id)) break;
+
+        let overloadFails = 0;
+        let overloadMs = 0;
+
+        for (let attempt = 0; attempt < totalKeys; attempt++) {
+          const keyIndex = (keyCursor + attempt) % totalKeys;
+          const apiKey = GEMINI_KEYS[keyIndex];
+
+          try {
+            const res = await fetch(ep.url(modelName), {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+              },
+              signal: AbortSignal.timeout(timeoutMs),
+              body: JSON.stringify(bodyPayload),
+            });
+
+            if (!res.ok) {
+              const errText = await res.text();
+              const e = new Error(`HTTP ${res.status}: ${errText}`);
+              e.status = res.status;
+              throw e;
+            }
+
+            const data = await res.json();
+            keyCursor = (keyIndex + 1) % totalKeys;
+            modelCooldown.delete(modelName);
+            if (modelName !== models[0]) console.warn(`ℹ️ Memakai model cadangan: ${modelName}`);
+            return data;
+          } catch (err) {
+            lastErr = err;
+            if (!firstErr) firstErr = err;
+
+            if (err.status === 403 && /SERVICE_DISABLED/i.test(err.message)) {
+              disabledEndpoints.add(ep.id);
+              console.warn(`ℹ️ Jalur "${ep.id}" belum aktif di project ini, dilewati.`);
+              break;
+            }
+
+            if (err.status === undefined || RETRYABLE_STATUS.has(err.status)) sawRetryable = true;
+            if (err.status === 503 || err.status === 429) {
+              overloadFails++;
+              overloadMs = err.status === 429 ? 10 * 60 * 1000 : 3 * 60 * 1000;
+            }
+
+            console.warn(
+              `⚠️ [${ep.id}/${modelName}] Gagal (${String(err.message).replace(/\s+/g, ' ').slice(0, 95)}...)`
+            );
+            const keyProblem = /API_KEY_INVALID|API key not valid|API key expired|API key not found/i.test(err.message);
+            if ((err.status === 400 || err.status === 404) && !keyProblem) break;
+          }
+        }
+
+        if (overloadFails >= totalKeys && overloadMs > 0) {
+          modelCooldown.set(modelName, Date.now() + overloadMs);
+        }
+      }
+    }
+
+    if (!sawRetryable) break;
+  }
+
+  throw firstErr || lastErr || new Error('Semua endpoint & model Gemini gagal merespons.');
+}
+
+// ============================================================================
+// 2. RIWAYAT (ANTI-DUPLIKAT) & ANTRIAN UPLOAD TERTUNDA
+// ============================================================================
+function loadJson(file, fallback) {
+  try {
+    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (_) {}
+  return fallback;
+}
+
+function loadHistory() {
+  const list = loadJson(HISTORY_PATH, []);
+  return Array.isArray(list) ? list : [];
+}
+
+function saveHistory(entry) {
+  const list = loadHistory();
+  list.push({ ...entry, createdAt: new Date().toISOString() });
+  fs.writeFileSync(HISTORY_PATH, JSON.stringify(list.slice(-300), null, 2));
+}
+
+function loadPending() {
+  return loadJson(PENDING_PATH, []);
+}
+
+function savePending(list) {
+  fs.writeFileSync(PENDING_PATH, JSON.stringify(list, null, 2));
+}
+
+// ============================================================================
+// 3. PEMILIHAN TOPIK & RENCANA ADEGAN (ANTI-MONOTON)
+// ============================================================================
+// ----------------------------------------------------------------------------
+// ANTI-DUPLIKAT: baca judul video yang SUDAH ada di channel YouTube, lalu hindari topik/pembahasan yang sama
+// ----------------------------------------------------------------------------
+const STOP_ID = new Set('yang dan atau dengan untuk pada dari ini itu kita kamu anda saya akan bisa lebih sudah belum tidak bukan jangan cara kenapa mengapa apa bagaimana kok sih nih tapi juga saat bila kalau karena agar supaya ternyata awas bahaya tips trik wajib harus cuma hanya setiap semua banyak sangat paling dalam oleh tentang antara setelah sebelum video shorts'.split(' '));
+function topicStems(text) {
+  const clean = String(text || '').toLowerCase().replace(/#\S+/g, ' ').replace(/[^a-z0-9 ]/g, ' ');
+  const out = new Set();
+  for (const w of clean.split(/\s+/)) {
+    if (w.length < 4 || STOP_ID.has(w)) continue;
+    out.add(w.slice(0, 5));
+  }
+  return out;
+}
+function sharedStems(a, b) {
+  let n = 0;
+  for (const x of a) if (b.has(x)) n++;
+  return n;
+}
+let _titleCache = { at: 0, titles: [] };
+async function fetchChannelTitles() {
+  if (Date.now() - _titleCache.at < 10 * 60 * 1000 && _titleCache.titles.length) return _titleCache.titles;
+  try {
+    const auth = buildOAuthClient(YT_TOKEN_PATH);
+    if (!auth) return _titleCache.titles;
+    const youtube = google.youtube({ version: 'v3', auth });
+    const ch = await youtube.channels.list({ part: 'contentDetails', mine: true });
+    const uploads = ch.data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploads) return _titleCache.titles;
+    const titles = [];
+    let token;
+    for (let page = 0; page < 4; page++) {
+      const r = await youtube.playlistItems.list({ part: 'snippet', playlistId: uploads, maxResults: 50, pageToken: token });
+      (r.data.items || []).forEach((i) => i.snippet?.title && titles.push(i.snippet.title));
+      token = r.data.nextPageToken;
+      if (!token) break;
+    }
+    _titleCache = { at: Date.now(), titles };
+    console.log(`   🔎 Memindai channel: ${titles.length} video ditemukan, topik yang sama akan dihindari.`);
+    return titles;
+  } catch (err) {
+    console.warn(`   ⚠️ Pindai channel YouTube gagal (${String(err.message).slice(0, 80)}), memakai riwayat lokal saja.`);
+    return _titleCache.titles;
+  }
+}
+
+function pickTopic(history, existingTitles = []) {
+  const lastIdx = new Map();
+  history.forEach((h, i) => {
+    if (h.topic) lastIdx.set(h.topic, i);
+  });
+  const recentCats = history.slice(-3).map((h) => h.category);
+  const recentPlaces = history.slice(-2).map((h) => h.place);
+
+  const all = [];
+  for (const cat of TOPIC_BANK) {
+    for (const topic of cat.topics) {
+      all.push({ cat, topic, idx: lastIdx.has(topic) ? lastIdx.get(topic) : -1 });
+    }
+  }
+
+  const titleStems = existingTitles.map(topicStems);
+  const notOnChannel = (x) => {
+    const ts = topicStems(x.topic);
+    return !titleStems.some((st) => sharedStems(ts, st) >= 2);
+  };
+  let pool = all.filter((x) => x.idx === -1 && notOnChannel(x));
+  if (pool.length === 0) pool = all.filter((x) => x.idx === -1);
+  if (pool.length === 0) {
+    pool = [...all].sort((a, b) => a.idx - b.idx).slice(0, 15);
+  }
+  const fresh = pool.filter((x) => !recentCats.includes(x.cat.category));
+  const pick = randItem(fresh.length ? fresh : pool);
+
+  const placeCandidates = pick.cat.places.filter((p) => !recentPlaces.includes(p));
+  const chosenPlace = randItem(placeCandidates.length ? placeCandidates : pick.cat.places);
+
+  return {
+    category: pick.cat.category,
+    topic: pick.topic,
+    place: chosenPlace,
+    propsPool: pick.cat.props,
+    defaultProp: pick.cat.props[0],
+  };
+}
+
+function buildPlan(n, history = loadHistory()) {
+  const total = Math.max(4, n);
+  const midCount = total - 2;
+  const recentSeqs = history.slice(-4).map((h) => h.actionSeq).filter(Boolean);
+
+  let actions = [];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const mid = [];
+    for (let i = 0; i < midCount; i++) {
+      mid.push(randItem(MIDDLE_ACTIONS.filter((a) => a !== mid[i - 1])));
+    }
+    actions = ['intro_hook', ...mid, 'outro_cta'];
+    if (new Set(mid).size >= Math.min(3, midCount) && !recentSeqs.includes(actions.join('>'))) break;
+  }
+
+  const stages = [];
+  const shots = [];
+  actions.forEach((action, i) => {
+    const prefer = STAGE_PREF[action].filter((s) => s !== stages[i - 1]);
+    const pool = prefer.length ? prefer : VALID_STAGES.filter((s) => s !== stages[i - 1]);
+    stages.push(randItem(pool));
+
+    if (action === 'outro_cta') {
+      shots.push('standard');
+    } else {
+      const shotPool = VALID_SHOTS.filter(
+        (s) => s !== shots[i - 1] && (i !== 0 || s === 'standard' || s === 'close_up')
+      );
+      shots.push(randItem(shotPool));
+    }
+  });
+
+  return actions.map((action, i) => ({ action, stage: stages[i], shot: shots[i] }));
+}
+
+// ============================================================================
+// 4. GENERATE NASKAH & STORYBOARD VIA GEMINI (+ GUARD DURASI <= 37 DETIK)
+// ============================================================================
+function extractJson(rawText) {
+  const cleaned = String(rawText)
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '');
+  return JSON.parse(cleaned);
+}
+
+function fitTagsLimit(tags, maxChars = 450) {
+  const result = [];
+  let used = 0;
+  for (const raw of tags) {
+    const tag = String(raw || '').replace(/^#/, '').trim();
+    if (!tag) continue;
+    if (result.some((t) => t.toLowerCase() === tag.toLowerCase())) continue;
+    const cost = tag.length + (result.length > 0 ? 1 : 0);
+    if (used + cost > maxChars) break;
+    result.push(tag);
+    used += cost;
+  }
+  return result;
+}
+
+function sanitizeStory(parsed, plan, topicPick) {
+  if (!parsed || !Array.isArray(parsed.scenes)) {
+    throw new Error('Format scenes dari Gemini tidak valid.');
+  }
+
+  const base = parsed.scenes
+    .filter((s) => s && typeof s.phonetic === 'string' && s.phonetic.trim().length > 0)
+    .slice(0, 7);
+  if (base.length < 4) throw new Error('Scenes dari Gemini terlalu sedikit (minimal 4).');
+
+  const totalWords = base.reduce(
+    (sum, s) => sum + s.phonetic.trim().split(/\s+/).filter(Boolean).length,
+    0
+  );
+  if (totalWords > wordRange().max) {
+    throw new Error(`Naskah terlalu panjang (${totalWords} kata > ${wordRange().max}), melebihi batas durasi.`);
+  }
+  if (totalWords < wordRange().min) {
+    throw new Error(`Naskah terlalu pendek (${totalWords} kata < ${wordRange().min}), durasi tidak akan mencapai target.`);
+  }
+
+  const finalPlan = base.length === plan.length ? plan : buildPlan(base.length);
+  const categoryProps = Array.isArray(topicPick.propsPool) && topicPick.propsPool.length
+    ? topicPick.propsPool
+    : [topicPick.defaultProp];
+
+  let prevProp = '';
+  const scenes = base.map((s, i) => {
+    const p = finalPlan[i];
+    const isEdge = p.action === 'intro_hook' || p.action === 'outro_cta';
+
+    let ui = null;
+    if (!isEdge && s.ui && VALID_UI_TYPES.includes(s.ui.type)) {
+      const items = Array.isArray(s.ui.items)
+        ? s.ui.items.map((x) => String(x).trim()).filter(Boolean).slice(0, 6)
+        : [];
+      if (items.length > 0) {
+        ui = { type: s.ui.type, title: String(s.ui.title || '').slice(0, 40), items };
+      }
+    }
+
+    const phonetic = s.phonetic.trim();
+    const subtitle = String(s.subtitle || phonetic).trim();
+    let highlight = String(s.highlight || '').trim();
+    if (highlight && !subtitle.toLowerCase().includes(highlight.toLowerCase())) highlight = '';
+
+    let prop =
+      p.action === 'shield_protect'
+        ? 'shield'
+        : VALID_PROPS.includes(s.prop)
+          ? s.prop
+          : categoryProps[i % categoryProps.length];
+
+    if (p.action !== 'shield_protect' && !isEdge) {
+      const byText = matchPropByText(`${phonetic} ${subtitle}`, prevProp);
+      if (byText) prop = byText;
+    }
+
+    if (prop === prevProp) {
+      const altPool = [...categoryProps, ...VALID_PROPS].filter((item) => item !== prevProp);
+      prop = randItem(altPool);
+    }
+    prevProp = prop;
+
+    return {
+      action: p.action,
+      stage: p.stage,
+      shot: p.shot,
+      prop,
+      timeBadge: String(s.timeBadge || '').slice(0, 30),
+      phonetic,
+      subtitle,
+      highlight,
+      emotion: String(s.emosi || '').toLowerCase().trim(),
+      ui,
+    };
+  });
+
+  let title = String(parsed.youtubeTitle || `${topicPick.topic} #Shorts`).trim();
+  if (!/#shorts/i.test(title) && title.length <= 92) title = `${title} #Shorts`;
+  title = title.slice(0, 100);
+
+  let ytDescription = String(parsed.ytDescription || '').trim();
+  if (!/infinite it/i.test(ytDescription)) {
+    ytDescription = `${ytDescription}\n\nFollow INFINITE IT untuk edukasi teknologi dan keamanan digital singkat setiap hari!`.trim();
+  }
+  if (!/#shorts/i.test(ytDescription)) {
+    ytDescription = `${ytDescription}\n\n#Shorts #InfiniteIT #EdukasiTeknologi`.trim();
+  }
+
+  const rawTags = Array.isArray(parsed.ytTags) ? parsed.ytTags : [];
+  const ytTags = fitTagsLimit([...rawTags, 'infinite it', 'edukasi teknologi', 'shorts teknologi'], 450);
+
+  return {
+    topicBadge: String(parsed.topicBadge || topicPick.category).toUpperCase().slice(0, 28),
+    youtubeTitle: title,
+    ytDescription,
+    ytTags,
+    firstComment: String(parsed.firstComment || '').trim(),
+    hookText: String(parsed.hookText || '').toUpperCase().slice(0, 36),
+    place: VALID_PLACES.includes(topicPick.place) ? topicPick.place : 'modern_studio',
+    outroTitle: String(parsed.outroTitle || 'Simpan Video Ini Biar Gak Salah Paham Lagi!').slice(0, 60),
+    outroDesc: String(parsed.outroDesc || 'Follow INFINITE IT untuk edukasi teknologi singkat.').slice(0, 140),
+    scenes,
+    actionSeq: scenes.map((s) => s.action).join('>'),
+    stageSeq: scenes.map((s) => s.stage).join('>'),
+  };
+}
+
+function buildPrompt({ topicPick, arc, hookStyle, recentHooks, plan, existingTitles = [] }) {
+  const sceneSpec = plan
+    .map((p, i) => `  ${i + 1}. [${p.action}] ${ACTION_HINTS[p.action]}`)
+    .join('\n');
+
+  const recommendedProps = (topicPick.propsPool || VALID_PROPS).join(', ');
+
+  return `Kamu adalah kreator konten edukasi teknologi viral untuk channel Shorts "INFINITE IT".
+Buat 1 paket video edukasi IT PENDEK dan PADAT berdurasi sekitar ${Math.round(VOICE_GOAL_SEC)} detik (sekitar ${targetWords() - 3}-${targetWords() + 3} kata; boleh lebih panjang sampai ${Math.round(targetWords() * 1.6)} kata kalau materinya butuh, yang penting pembahasan TUNTAS dan tidak menggantung), bahasa Indonesia santai dan akrab ("kamu", "gak", "ternyata", "ibaratnya"), mudah dipahami orang awam.
+
+TOPIK WAJIB: ${topicPick.topic}
+KATEGORI: ${topicPick.category}
+
+ALUR CERITA: ${arc.text}
+GAYA HOOK ADEGAN 1: ${hookStyle.text}
+Hook adegan 1 maksimal 13 kata dan harus langsung membuat penasaran.
+JANGAN memakai pembuka yang mirip dengan video lama ini: [${recentHooks.join(' | ') || 'belum ada'}]
+Judul video yang SUDAH ada di channel (jangan membahas topik, contoh, atau sudut pandang yang sama; cari sisi BARU): [${existingTitles.slice(0, 70).map((t) => String(t).replace(/#\S+/g, '').trim()).join(' | ') || 'belum ada'}]
+
+STRUKTUR ${plan.length} ADEGAN (jenis & urutan ditentukan sistem; narasi tiap adegan harus cocok dengan maknanya):
+${sceneSpec}
+
+ATURAN KONTEN (ringkas, cepat, punchy):
+- Tiap kalimat ${Math.max(7, Math.round(targetWords() / plan.length))}-${Math.max(9, Math.round(targetWords() / plan.length) + 2)} kata, langsung ke inti tanpa basa-basi. Total sekitar ${targetWords() - 3}-${targetWords() + 3} kata, boleh lebih bila perlu agar penjelasan selesai sampai kesimpulan.
+- Tiap adegan membawa SATU fakta baru, jangan mengulang adegan sebelumnya.
+- Fakta harus akurat. Jangan mengarang angka atau statistik. Jangan mengajarkan cara menyerang atau meretas orang lain.
+- Adegan terakhir berupa PERTANYAAN singkat ajakan berkomentar yang nyambung dengan hook agar video terasa berputar (loop).
+
+ATURAN JSON OUTPUT:
+- "topicBadge": kategori singkat 2-3 kata huruf kapital.
+- Akurasi: jangan menulis klaim mutlak ("pertama di dunia", "satu-satunya", angka pasti) kecuali benar-benar terbukti; pakai kata aman seperti "salah satu", "tercatat", "sekitar".
+- "youtubeTitle": judul Shorts yang menarik + 2 hashtag relevan + #Shorts (maksimal 95 karakter).
+- "ytDescription": 2 paragraf singkat penjelasan edukatif topik (3-4 kalimat), ditutup ajakan follow INFINITE IT dan 8-10 hashtag relevan termasuk #Shorts #InfiniteIT.
+- "ytTags": 10-12 kata kunci pencarian SEO YouTube yang relevan (array string, tanpa tanda #).
+- "hookText": 2-4 kata KAPITAL besar di layar pada 2 detik pertama (contoh: "JANGAN CAS DI SINI!").
+- "firstComment": 1 kalimat pertanyaan komentar pertama yang memancing diskusi penonton.
+- "outroTitle": pertanyaan/ajakan singkat untuk kartu penutup (maksimal 55 karakter).
+- "outroDesc": 1 kalimat singkat ajakan follow akun INFINITE IT.
+- "scenes": array tepat ${plan.length} objek, urut sesuai struktur di atas. Jangan menulis action/stage (ditentukan sistem). Tiap objek:
+  - "timeBadge": badge singkat 2-4 kata (contoh: "JALUR DATA TERSEMBUNYI").
+  - "phonetic": kalimat voiceover (sesuai panjang kalimat di atas). Istilah Inggris WAJIB ditulis ejaan fonetik Indonesia pakai spasi tanpa tanda hubung agar dibaca natural oleh TTS (contoh: "QR code" -> "kyu ar kod", "USB" -> "yu es bi", "OTP" -> "oh te pe", "malware" -> "malwer", "phishing" -> "fising", "file" -> "fail", "save" -> "seiv", "server" -> "serfer", "cloud" -> "klaud", "browser" -> "brauser", "AI" -> "ei ai").
+  - Gaya "phonetic": bahasa lisan kreator konten, kalimat pendek dan punchy. Pakai tanda baca ekspresif (?, !, "...") dan kata lisan seperti "nah", "eh", "loh", "ternyata" secukupnya agar suara terdengar hidup. Adegan pertama harus langsung menarik perhatian.
+  - "emosi": salah satu dari penasaran, kaget, serius, semangat, santai (nada suara adegan ini).
+  - "subtitle": kalimat yang sama dengan "phonetic" tetapi memakai ejaan baku & istilah teknis rapi untuk teks layar.
+  - "highlight": 1-3 kata paling penting yang PERSIS ada di "subtitle" (akan diwarnai kuning).
+  - "prop": benda 3D yang berbeda-beda tiap adegan! Utamakan variasi dari [${recommendedProps}] atau pilih dari: ${VALID_PROPS.join(', ')}.
+  - "ui": null untuk adegan pertama dan terakhir. Untuk adegan tengah, beri kartu UI di 2-3 adegan (sisanya null), format:
+    { "type": "terminal" | "log" | "metric" | "status", "title": "JUDUL KARTU", "items": ["item 1", "item 2"] }
+    Type "terminal": item perintah pendek realistis (maks 26 karakter). Type "log": item "LABEL: nilai". Type "metric": item memuat persen sebagai ILUSTRASI (bukan statistik asli), contoh "RISIKO: 92%", dan judul kartu wajib memuat kata "ILUSTRASI" (contoh "RISIKO (ILUSTRASI)"). Jangan mengarang angka statistik seolah-olah data resmi. Variasikan type antar adegan.
+
+Kembalikan HANYA JSON murni sesuai struktur di atas tanpa markdown.`;
+}
+
+const hookKey = (t) =>
+  String(t || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(' ');
+
+async function generateScriptAndStoryboard() {
+  const history = loadHistory();
+  const existingTitles = await fetchChannelTitles();
+  const topicPick = pickTopic(history, existingTitles);
+  const arc = pickAvoiding(ARCS, history.slice(-3).map((h) => h.arcId));
+  const hookStyle = pickAvoiding(HOOKS, history.slice(-4).map((h) => h.hookId));
+  const recentHooks = history.slice(-12).map((h) => h.hook).filter(Boolean);
+  const recentHookKeys = new Set(history.slice(-12).map((h) => hookKey(h.hook)).filter(Boolean));
+
+  console.log(`   Topik : ${topicPick.topic}`);
+  console.log(`   Lokasi: ${topicPick.place} | Alur: ${arc.id} | Hook: ${hookStyle.id}`);
+
+  let lastErr = null;
+  const rejectedHooks = [];
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const sceneCount = 6 + Math.floor(Math.random() * 2);
+      const plan = buildPlan(sceneCount, history);
+      const prompt = buildPrompt({ topicPick, arc, hookStyle, recentHooks: recentHooks.concat(rejectedHooks), plan, existingTitles });
+
+      const data = await callGeminiWithFailover(TEXT_MODELS, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.92,
+        },
+      });
+
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error('Respons naskah Gemini kosong.');
+
+      const story = sanitizeStory(extractJson(rawText), plan, topicPick);
+
+      if (existingTitles.length) {
+        const ns = topicStems(`${story.youtubeTitle} ${story.scenes.slice(0, 2).map((x) => x.subtitle).join(' ')}`);
+        const dup = existingTitles.find((t) => sharedStems(ns, topicStems(t)) >= 4);
+        if (dup) {
+          if (attempt < 4) throw new Error(`Judul/pembahasan terlalu mirip video yang sudah ada: "${String(dup).slice(0, 50)}"`);
+          console.warn(`⚠️ Masih mirip video "${String(dup).slice(0, 50)}" setelah 4 percobaan, tetap dipakai.`);
+        }
+      }
+
+      if (recentHookKeys.has(hookKey(story.scenes[0].subtitle))) {
+        if (attempt < 4) {
+          rejectedHooks.push(story.scenes[0].subtitle);
+          throw new Error('Hook terlalu mirip dengan video sebelumnya.');
+        }
+        console.warn('⚠️ Hook masih mirip setelah 4 percobaan, tetap dipakai agar siklus tidak gagal.');
+      }
+
+      story.meta = {
+        topic: topicPick.topic,
+        category: topicPick.category,
+        place: story.place,
+        arcId: arc.id,
+        hookId: hookStyle.id,
+        hook: story.scenes[0].subtitle,
+        actionSeq: story.actionSeq,
+        stageSeq: story.stageSeq,
+      };
+      return story;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`⚠️ Naskah percobaan ${attempt}/4 ditolak: ${String(err.message).slice(0, 120)}`);
+      if (err.status) break;
+    }
+  }
+  throw lastErr || new Error('Gagal membuat naskah.');
+}
+
+// ============================================================================
+// 5. VOICEOVER GEMINI TTS + TIMING PER ADEGAN
+// ============================================================================
+function createWavFromPcm(pcmBuffer, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function extractPcmFromWav(buf) {
+  const sampleRate = buf.readUInt32LE(24) || 24000;
+  let offset = 12;
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString('ascii', offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    if (id === 'data') {
+      const end = Math.min(buf.length, offset + 8 + size);
+      return { pcm: buf.slice(offset + 8, end), sampleRate };
+    }
+    offset += 8 + size + (size % 2);
+  }
+  return { pcm: buf.slice(44), sampleRate };
+}
+
+function decodeInlineAudio(inlineData) {
+  const raw = Buffer.from(inlineData.data, 'base64');
+  const mime = String(inlineData.mimeType || '').toLowerCase();
+
+  if (mime.includes('wav') || raw.slice(0, 4).toString() === 'RIFF') {
+    return extractPcmFromWav(raw);
+  }
+  const rateMatch = mime.match(/rate=(\d+)/);
+  return { pcm: raw, sampleRate: rateMatch ? Number(rateMatch[1]) : 24000 };
+}
+
+function buildTtsText(text, emotion) {
+  if (!TTS_EXPRESSIVE) return text;
+  const emo = EMOTION_STYLE[emotion];
+  const style = TTS_STYLE.replace(/:/g, ',');
+  return `${style}${emo ? `, ${emo}` : ''}: ${text}`;
+}
+
+function normalizePcm(pcm, targetRms = 0.14, peakLimit = 0.92) {
+  const n = Math.floor(pcm.length / 2);
+  if (n < 100) return pcm;
+  let peak = 0;
+  let sumSq = 0;
+  for (let i = 0; i < n; i++) {
+    const v = Math.abs(pcm.readInt16LE(i * 2) / 32768);
+    if (v > peak) peak = v;
+    sumSq += v * v;
+  }
+  const rms = Math.sqrt(sumSq / n);
+  if (rms < 0.002 || peak < 0.002) return pcm;
+  const gain = Math.min(peakLimit / peak, targetRms / rms, 4);
+  if (Math.abs(gain - 1) < 0.03) return pcm;
+  const out = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(-32768, Math.min(32767, Math.round(pcm.readInt16LE(i * 2) * gain)));
+    out.writeInt16LE(v, i * 2);
+  }
+  return out;
+}
+
+
+// Percepat suara tanpa mengubah nada (WSOLA sederhana). ratio > 1 = lebih cepat.
+function stretchPcm(pcm, sampleRate, ratio) {
+  const n = Math.floor(pcm.length / 2);
+  if (ratio <= 1.01 || n < sampleRate) return pcm;
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = pcm.readInt16LE(i * 2) / 32768;
+  const win = Math.floor(sampleRate * 0.04);
+  const hopOut = Math.floor(win / 2);
+  const hopIn = Math.round(hopOut * ratio);
+  const seek = Math.floor(sampleRate * 0.012);
+  const hann = new Float32Array(win);
+  for (let i = 0; i < win; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (win - 1));
+  const outLen = Math.ceil(n / ratio) + win * 2;
+  const y = new Float32Array(outLen);
+  const norm = new Float32Array(outLen);
+  let inPos = 0;
+  let outPos = 0;
+  let prevTail = 0; // posisi natural lanjutan segmen sebelumnya
+  while (inPos + win + seek < n && outPos + win < outLen) {
+    let best = 0;
+    if (outPos > 0) {
+      let bestC = -Infinity;
+      for (let d = -seek; d <= seek; d += 2) {
+        const a = prevTail + d;
+        if (a < 0 || a + hopOut >= n) continue;
+        let c = 0;
+        for (let i = 0; i < hopOut; i += 4) c += x[a + i] * y[outPos + i] / (norm[outPos + i] || 1);
+        if (c > bestC) { bestC = c; best = d; }
+      }
+    }
+    const start = Math.max(0, Math.min(n - win, (outPos > 0 ? prevTail : inPos) + best));
+    for (let i = 0; i < win; i++) {
+      y[outPos + i] += x[start + i] * hann[i];
+      norm[outPos + i] += hann[i];
+    }
+    prevTail = start + hopOut;
+    inPos += hopIn;
+    outPos += hopOut;
+    // geser acuan masukan agar rata-rata kecepatan = ratio
+    prevTail = Math.round(prevTail + (hopIn - hopOut) * 0 );
+    if (prevTail < inPos - win) prevTail = inPos;
+  }
+  const outN = Math.min(outPos + win, outLen);
+  const out = Buffer.alloc(outN * 2);
+  for (let i = 0; i < outN; i++) {
+    const v = norm[i] > 1e-3 ? y[i] / norm[i] : 0;
+    out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32768))), i * 2);
+  }
+  return out;
+}
+// Suara TIDAK dipercepat/dipotong. Isi VOICE_FIT_SEC di .env hanya jika suatu saat ingin membatasi.
+const VOICE_FIT_SEC = Number(process.env.VOICE_FIT_SEC) > 0 ? Number(process.env.VOICE_FIT_SEC) : Infinity;
+const VOICE_MAX_STRETCH = Number(process.env.VOICE_MAX_STRETCH) || 1.2;
+
+async function requestTts(text) {
+  const json = await callGeminiWithFailover(
+    TTS_MODELS,
+    {
+      contents: [{ parts: [{ text }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } },
+        },
+      },
+    },
+    120000
+  );
+
+  const inlineData = json?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
+  if (!inlineData || !inlineData.data) {
+    throw new Error('Data audio TTS kosong dari Gemini.');
+  }
+  return decodeInlineAudio(inlineData);
+}
+
+async function requestTtsStyled(text, emotion) {
+  const plain = String(text || '');
+  if (!TTS_EXPRESSIVE) return requestTts(plain);
+  const words = plain.split(/\s+/).filter(Boolean).length || 1;
+  try {
+    const r = await requestTts(buildTtsText(plain, emotion));
+    const dur = r.pcm.length / 2 / r.sampleRate;
+    const expected = words / loadWps();
+    if (dur / words > 0.8 || (words >= 8 && dur > expected * 1.4 + 1.2)) {
+      console.warn(`ℹ️ Instruksi gaya suara kemungkinan ikut terbaca (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`);
+      return await requestTts(plain);
+    }
+    return r;
+  } catch (err) {
+    if (err.status === 400 || err.status === 404) return requestTts(plain);
+    throw err;
+  }
+}
+
+async function requestTtsWithRetry(text, tries = 2, emotion = '') {
+  let lastErr = null;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await requestTtsStyled(text, emotion);
+    } catch (err) {
+      lastErr = err;
+      await sleep(4000);
+    }
+  }
+  throw lastErr;
+}
+
+function applyDetectedSceneTimings(pcmBuffer, sampleRate, scenes) {
+  const totalSamples = Math.floor(pcmBuffer.length / 2);
+  const totalSec = totalSamples / sampleRate;
+  const windowSamples = Math.max(1, Math.floor(sampleRate * 0.02));
+  const energies = [];
+
+  for (let i = 0; i + windowSamples <= totalSamples; i += windowSamples) {
+    let sumSq = 0;
+    for (let j = 0; j < windowSamples; j++) {
+      const sample = pcmBuffer.readInt16LE((i + j) * 2) / 32768;
+      sumSq += sample * sample;
+    }
+    energies.push({
+      time: (i + windowSamples / 2) / sampleRate,
+      rms: Math.sqrt(sumSq / windowSamples),
+    });
+  }
+
+  const sortedRms = energies.map((e) => e.rms).sort((a, b) => a - b);
+  const loud = sortedRms[Math.floor(sortedRms.length * 0.95)] || 0.1;
+  const threshold = Math.min(0.02, Math.max(0.004, loud * 0.05));
+
+  const silenceGaps = [];
+  let gapStart = null;
+  for (const win of energies) {
+    if (win.rms < threshold) {
+      if (gapStart === null) gapStart = win.time;
+    } else if (gapStart !== null) {
+      const gapDur = win.time - gapStart;
+      if (gapDur >= 0.28 && gapStart > 1.2 && win.time < totalSec - 1.0) {
+        silenceGaps.push({ mid: (gapStart + win.time) / 2, dur: gapDur });
+      }
+      gapStart = null;
+    }
+  }
+
+  const neededSplits = scenes.length - 1;
+  if (silenceGaps.length >= neededSplits) {
+    // Pilih jeda yang PALING COCOK dengan posisi batas adegan (berdasarkan panjang teks yang diucapkan),
+    // bukan sekadar jeda terpanjang (jeda koma di tengah kalimat sering lebih panjang dari jeda antar adegan).
+    const weights = scenes.map((s) => Math.max(10, String(s.phonetic || s.subtitle || '').replace(/\s+/g, ' ').length));
+    const sumW = weights.reduce((a, b) => a + b, 0) || 1;
+    const speechStart = energies.find((e) => e.rms >= threshold)?.time || 0;
+    let speechEnd = totalSec;
+    for (let i = energies.length - 1; i >= 0; i--) {
+      if (energies[i].rms >= threshold) { speechEnd = energies[i].time; break; }
+    }
+    const span = Math.max(1, speechEnd - speechStart);
+    const expected = [];
+    let acc = 0;
+    for (let i = 0; i < neededSplits; i++) {
+      acc += weights[i];
+      expected.push(speechStart + (acc / sumW) * span);
+    }
+    const cost = (gi, bi) => Math.abs(silenceGaps[gi].mid - expected[bi]) - Math.min(0.6, silenceGaps[gi].dur) * 1.2;
+    // DP: pilih neededSplits jeda berurutan dengan total biaya minimum
+    const G = silenceGaps.length;
+    const best = Array.from({ length: neededSplits }, () => new Array(G).fill(Infinity));
+    const from = Array.from({ length: neededSplits }, () => new Array(G).fill(-1));
+    for (let g = 0; g < G; g++) best[0][g] = cost(g, 0);
+    for (let b = 1; b < neededSplits; b++) {
+      for (let g = b; g < G; g++) {
+        for (let pg = b - 1; pg < g; pg++) {
+          const c = best[b - 1][pg] + cost(g, b);
+          if (c < best[b][g]) { best[b][g] = c; from[b][g] = pg; }
+        }
+      }
+    }
+    let bg = -1;
+    let bc = Infinity;
+    for (let g = 0; g < G; g++) if (best[neededSplits - 1][g] < bc) { bc = best[neededSplits - 1][g]; bg = g; }
+    const picked = [];
+    for (let b = neededSplits - 1; b >= 0 && bg >= 0; b--) { picked.unshift(silenceGaps[bg]); bg = from[b][bg]; }
+    const chosen = picked.length === neededSplits ? picked : [...silenceGaps].sort((a, b) => b.dur - a.dur).slice(0, neededSplits).sort((a, b) => a.mid - b.mid);
+
+    let cursor = 0;
+    return scenes.map((sc, idx) => {
+      const start = Number(cursor.toFixed(2));
+      const end = idx === scenes.length - 1 ? Number(totalSec.toFixed(2)) : Number(chosen[idx].mid.toFixed(2));
+      cursor = end;
+      return { ...sc, start, end };
+    });
+  }
+
+  console.warn('   ⚠️ Jeda antar kalimat kurang jelas, memakai pembagian proporsional.');
+  const weights = scenes.map((s) => Math.max(10, String(s.phonetic || s.subtitle || '').length));
+  const sumW = weights.reduce((a, b) => a + b, 0) || 1;
+  let cursor = 0;
+  return scenes.map((sc, idx) => {
+    const start = Number(cursor.toFixed(2));
+    const end =
+      idx === scenes.length - 1
+        ? Number(totalSec.toFixed(2))
+        : Number((cursor + (weights[idx] / sumW) * totalSec).toFixed(2));
+    cursor = end;
+    return { ...sc, start, end };
+  });
+}
+
+// ----------------------------------------------------------------------------
+// LIP-SYNC DARI SUARA ASLI: tiap frame video (30 fps) dihitung
+//  open : seberapa lebar mulut (dari volume; jeda = 0 = mulut menutup)
+//  wide : bentuk mulut, 0 = bulat (u/o), 1 = lebar (i/e/s) dari kecerahan bunyi (zero-crossing)
+//  emph : penekanan kata (volume naik mendadak + nada naik) untuk anggukan kepala & alis
+// ----------------------------------------------------------------------------
+function estimatePitchHz(samples, center, sampleRate) {
+  const N = 1024;
+  const start = Math.max(0, Math.min(samples.length - N, center - N / 2));
+  if (samples.length < N) return 0;
+  let mean = 0;
+  for (let i = 0; i < N; i++) mean += samples[start + i];
+  mean /= N;
+  const x = new Float32Array(N);
+  let r0 = 0;
+  for (let i = 0; i < N; i++) {
+    x[i] = samples[start + i] - mean;
+    r0 += x[i] * x[i];
+  }
+  if (r0 < 1e-6) return 0;
+  const minLag = Math.floor(sampleRate / 400);
+  const maxLag = Math.min(N - 2, Math.floor(sampleRate / 70));
+  let bestLag = 0;
+  let best = 0;
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let r = 0;
+    for (let i = 0; i < N - lag; i++) r += x[i] * x[i + lag];
+    r /= r0;
+    if (r > best) {
+      best = r;
+      bestLag = lag;
+    }
+  }
+  return best > 0.35 && bestLag > 0 ? sampleRate / bestLag : 0;
+}
+
+function percentile(arr, p) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))];
+}
+
+function computeMouthData(pcm, sampleRate, fps = 30) {
+  const n = Math.floor(pcm.length / 2);
+  const samples = new Float32Array(n);
+  for (let i = 0; i < n; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
+
+  const spf = sampleRate / fps;
+  const frames = Math.max(1, Math.ceil(n / spf));
+  const rms = new Float32Array(frames);
+  const zcr = new Float32Array(frames);
+
+  for (let f = 0; f < frames; f++) {
+    const a = Math.floor(f * spf);
+    const b = Math.min(n, Math.floor((f + 1) * spf));
+    const len = Math.max(1, b - a);
+    let sum = 0;
+    let cross = 0;
+    for (let i = a; i < b; i++) {
+      sum += samples[i] * samples[i];
+      if (i > a && (samples[i] >= 0) !== (samples[i - 1] >= 0) && Math.abs(samples[i]) > 0.004) cross++;
+    }
+    rms[f] = Math.sqrt(sum / len);
+    zcr[f] = cross / len;
+  }
+
+  const p95 = percentile(Array.from(rms), 0.95) || 0.1;
+  const gate = Math.max(0.01, p95 * 0.14);
+  const open = new Float32Array(frames);
+  let prev = 0;
+  for (let f = 0; f < frames; f++) {
+    let raw = Math.min(1, Math.max(0, (rms[f] - gate) / Math.max(1e-4, p95 - gate)));
+    raw = Math.pow(raw, 0.75);
+    // buka cepat, menutup sedikit lebih lambat (terlihat natural)
+    prev = raw > prev ? prev + (raw - prev) * 0.75 : prev + (raw - prev) * 0.5;
+    open[f] = prev < 0.04 ? 0 : prev;
+  }
+
+  const voicedZ = [];
+  for (let f = 0; f < frames; f++) if (open[f] > 0.15) voicedZ.push(zcr[f]);
+  const zLo = percentile(voicedZ, 0.2);
+  const zHi = Math.max(zLo + 1e-4, percentile(voicedZ, 0.8));
+  const wide = new Float32Array(frames);
+  let prevW = 0.5;
+  for (let f = 0; f < frames; f++) {
+    const raw = open[f] > 0.1 ? Math.min(1, Math.max(0, (zcr[f] - zLo) / (zHi - zLo))) : prevW;
+    prevW = prevW + (raw - prevW) * 0.5;
+    wide[f] = prevW;
+  }
+
+  // nada: perkiraan pitch per frame bersuara, dibandingkan dengan nada rata-rata
+  const pitch = new Float32Array(frames);
+  const voicedPitch = [];
+  for (let f = 0; f < frames; f++) {
+    if (open[f] > 0.2) {
+      const hz = estimatePitchHz(samples, Math.floor((f + 0.5) * spf), sampleRate);
+      pitch[f] = hz;
+      if (hz > 0) voicedPitch.push(hz);
+    }
+  }
+  const pitchMed = percentile(voicedPitch, 0.5);
+
+  const emph = new Float32Array(frames);
+  let slow = 0;
+  for (let f = 0; f < frames; f++) {
+    slow += (open[f] - slow) * 0.07;
+    const loudJump = Math.max(0, open[f] - slow) * 2.2;
+    const pitchUp = pitchMed > 0 && pitch[f] > 0 ? Math.max(0, (pitch[f] - pitchMed) / (pitchMed * 0.3)) * open[f] : 0;
+    emph[f] = Math.min(1, loudJump * 0.7 + pitchUp * 0.8);
+  }
+
+  const q = (arr) => Array.from(arr, (v) => Math.round(v * 100) / 100);
+  return { open: q(open), wide: q(wide), emph: q(emph), pitchMedianHz: Math.round(pitchMed) };
+}
+
+async function generateVoiceoverPuck(scenes, outputWavPath) {
+  let rawVoiceSec = 0;
+  let pcmBuf;
+  let sampleRate = 24000;
+  let timedScenes;
+
+  if (TTS_PER_SCENE) {
+    const chunks = [];
+    for (let i = 0; i < scenes.length; i++) {
+      console.log(`   • TTS adegan ${i + 1}/${scenes.length}...`);
+      const r = await requestTtsWithRetry(scenes[i].phonetic, 2, scenes[i].emotion);
+      if (i === 0) sampleRate = r.sampleRate;
+      chunks.push(normalizePcm(r.pcm));
+      if (i < scenes.length - 1) await sleep(1000);
+    }
+
+    {
+      const tot = chunks.reduce((a, c) => a + c.length / 2, 0) / sampleRate + 0.14 * (chunks.length - 1);
+      rawVoiceSec = tot;
+      if (tot > VOICE_FIT_SEC + 0.5) {
+        const ratio = Math.min(tot / VOICE_FIT_SEC, 99);
+        if (ratio > VOICE_MAX_STRETCH) throw new Error(`Suara ${tot.toFixed(1)}s terlalu panjang (perlu dipercepat ${ratio.toFixed(2)}x), naskah dibuat ulang.`);
+        console.log(`   ⏩ Suara ${tot.toFixed(1)}s dipercepat ${ratio.toFixed(2)}x (nada tetap) agar muat ${VOICE_FIT_SEC.toFixed(1)}s.`);
+        for (let i = 0; i < chunks.length; i++) chunks[i] = stretchPcm(chunks[i], sampleRate, ratio);
+      }
+    }
+    const gapBuf = Buffer.alloc(Math.floor(sampleRate * 0.14) * 2);
+    const parts = [];
+    let cursorSamples = 0;
+    timedScenes = scenes.map((sc, idx) => {
+      const isLast = idx === scenes.length - 1;
+      const startSec = cursorSamples / sampleRate;
+      parts.push(chunks[idx]);
+      cursorSamples += chunks[idx].length / 2;
+      if (!isLast) {
+        parts.push(gapBuf);
+        cursorSamples += gapBuf.length / 2;
+      }
+      return {
+        ...sc,
+        start: Number(startSec.toFixed(2)),
+        end: Number((cursorSamples / sampleRate).toFixed(2)),
+      };
+    });
+    pcmBuf = Buffer.concat(parts);
+  } else {
+    const ttsScript = scenes.map((s) => s.phonetic.trim()).join('\n\n');
+    const r = await requestTtsWithRetry(ttsScript, 2, '');
+    pcmBuf = normalizePcm(r.pcm);
+    sampleRate = r.sampleRate;
+    {
+      const tot = pcmBuf.length / 2 / sampleRate;
+      rawVoiceSec = tot;
+      if (tot > VOICE_FIT_SEC + 0.5) {
+        const ratio = tot / VOICE_FIT_SEC;
+        if (ratio > VOICE_MAX_STRETCH) throw new Error(`Suara ${tot.toFixed(1)}s terlalu panjang (perlu dipercepat ${ratio.toFixed(2)}x), naskah dibuat ulang.`);
+        console.log(`   ⏩ Suara ${tot.toFixed(1)}s dipercepat ${ratio.toFixed(2)}x (nada tetap) agar muat ${VOICE_FIT_SEC.toFixed(1)}s.`);
+        pcmBuf = stretchPcm(pcmBuf, sampleRate, ratio);
+      }
+    }
+    timedScenes = applyDetectedSceneTimings(pcmBuf, sampleRate, scenes);
+  }
+
+  try {
+    const nWords = scenes.map((x) => String(x.phonetic || '')).join(' ').split(/\s+/).filter(Boolean).length;
+    if (rawVoiceSec > 5 && nWords > 20) saveWps(nWords / rawVoiceSec);
+  } catch (_) {}
+  const voiceDurationSec = Number((pcmBuf.length / (sampleRate * 2)).toFixed(2));
+  if (voiceDurationSec < 5) {
+    throw new Error(`Durasi suara terlalu pendek (${voiceDurationSec}s), kemungkinan TTS gagal.`);
+  }
+
+  fs.writeFileSync(outputWavPath, createWavFromPcm(pcmBuf, sampleRate, 1, 16));
+  let mouth = { open: [], wide: [], emph: [], pitchMedianHz: 0 };
+  try {
+    mouth = computeMouthData(pcmBuf, sampleRate, 30);
+  } catch (err) {
+    console.warn('⚠️ Lip-sync dari audio gagal, memakai animasi mulut bawaan:', err.message);
+  }
+  return { voiceDurationSec, timedScenes, mouth };
+}
+
+// ============================================================================
+// 7. RENDER VIDEO 3D VIA REMOTION CLI
+// ============================================================================
+function renderRemotionVideo(propsFullPath, outputMp4Path) {
+  return new Promise((resolve, reject) => {
+    const isWin = process.platform === 'win32';
+    const q = (p) => (isWin ? `"${p}"` : p);
+
+    const args = [
+      'remotion',
+      'render',
+      'DynamicShort',
+      q(outputMp4Path),
+      `--props=${q(propsFullPath)}`,
+      `--gl=${process.env.REMOTION_GL || (process.platform === 'linux' ? 'swangle' : 'angle')}`,
+      `--concurrency=${Number(process.env.REMOTION_CONCURRENCY) || (process.platform === 'linux' ? Math.max(2, Math.min(4, require('os').cpus().length)) : 2)}`,
+    ];
+
+    const child = spawn('npx', args, {
+      cwd: __dirname,
+      shell: isWin,
+      stdio: 'inherit',
+    });
+
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Remotion render keluar dengan kode ${code}`));
+    });
+  });
+}
+
+// ============================================================================
+// 8. UPLOAD: GOOGLE DRIVE (+ ANTRIAN ULANG) & YOUTUBE FULL METADATA
+// ============================================================================
+function buildOAuthClient(tokenPath) {
+  if (!fs.existsSync(CREDENTIALS_PATH) || !fs.existsSync(tokenPath)) {
+    return null;
+  }
+  const rawCred = JSON.parse(fs.readFileSync(CREDENTIALS_PATH, 'utf8'));
+  const keys = rawCred.installed || rawCred.web;
+  const tokens = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
+
+  const client = new google.auth.OAuth2(keys.client_id, keys.client_secret, 'http://localhost:4289/oauth2callback');
+  client.setCredentials(tokens);
+  client.on('tokens', (newTokens) => {
+    const current = loadJson(tokenPath, tokens);
+    fs.writeFileSync(tokenPath, JSON.stringify({ ...current, ...newTokens }, null, 2));
+  });
+  return client;
+}
+
+async function uploadToGoogleDrive(filePath, fileName, descriptionText, mimeType = 'video/mp4') {
+  const auth = buildOAuthClient(TOKEN_PATH);
+  if (!auth) {
+    throw new Error('credentials.json atau token.json belum ada. Jalankan "node drive-auth.cjs" dulu!');
+  }
+
+  const drive = google.drive({ version: 'v3', auth });
+
+  const fileMetadata = {
+    name: fileName,
+    description: descriptionText,
+    ...(DRIVE_FOLDER_ID && !DRIVE_FOLDER_ID.startsWith('ISI_') ? { parents: [DRIVE_FOLDER_ID] } : {}),
+  };
+
+  const response = await drive.files.create({
+    requestBody: fileMetadata,
+    media: { mimeType, body: fs.createReadStream(filePath) },
+    fields: 'id, name, webViewLink',
+  });
+
+  return response.data;
+}
+
+// ----------------------------------------------------------------------------
+// KOMENTAR PERTAMA OTOMATIS. Catatan: YouTube API TIDAK menyediakan fitur "pin komentar",
+// jadi komentar diposting otomatis dan pin dilakukan manual (1 ketukan).
+// ----------------------------------------------------------------------------
+const PENDING_COMMENTS_PATH = path.join(__dirname, 'pending_comments.json');
+
+function addPendingComment(videoId, text) {
+  const list = loadJson(PENDING_COMMENTS_PATH, []);
+  list.push({ videoId, text, createdAt: Date.now() });
+  fs.writeFileSync(PENDING_COMMENTS_PATH, JSON.stringify(list, null, 2));
+}
+
+async function postFirstComment(youtube, videoId, text) {
+  try {
+    await youtube.commentThreads.insert({
+      part: ['snippet'],
+      requestBody: {
+        snippet: { videoId, topLevelComment: { snippet: { textOriginal: text } } },
+      },
+    });
+    console.log('   💬 Komentar pertama diposting otomatis!');
+    console.log(`   📌 Tinggal PIN 1 ketukan: buka https://youtube.com/shorts/${videoId} → titik tiga di komentar → "Sematkan" (Pin).`);
+    return true;
+  } catch (err) {
+    const msg = String(err.message || err);
+    console.warn('   ⚠️ Komentar pertama gagal diposting:', msg.slice(0, 160));
+    if (/insufficient|scope|permission|forbidden|403/i.test(msg)) {
+      console.warn('      → Izin token kurang. Hapus youtube-token.json lalu jalankan ulang: node youtube-auth.cjs');
+    } else if (/commentsDisabled|disabled/i.test(msg)) {
+      console.warn('      → Komentar dimatikan pada video ini (cek pengaturan komentar di YouTube Studio).');
+    }
+    return false;
+  }
+}
+
+async function flushPendingComments(force = false) {
+  if (!force && (!YT_UPLOAD || !YT_AUTO_COMMENT)) return;
+  const list = loadJson(PENDING_COMMENTS_PATH, []);
+  if (!list.length) {
+    if (force) console.log('ℹ️ Tidak ada komentar tertunda.');
+    return;
+  }
+  const auth = buildOAuthClient(YT_TOKEN_PATH);
+  if (!auth) return;
+  const youtube = google.youtube({ version: 'v3', auth });
+
+  const keep = [];
+  for (const item of list) {
+    if (Date.now() - item.createdAt > 14 * 24 * 60 * 60 * 1000) continue; // kedaluwarsa 14 hari
+    try {
+      const res = await youtube.videos.list({ part: ['status'], id: [item.videoId] });
+      const video = res.data.items && res.data.items[0];
+      if (!video) continue; // video sudah dihapus
+      if (video.status.privacyStatus === 'private') {
+        if (force) console.log(`   ⏳ ${item.videoId} masih PRIVATE, komentar menunggu video dipublikasikan.`);
+        keep.push(item);
+        continue;
+      }
+      const ok = await postFirstComment(youtube, item.videoId, item.text);
+      if (!ok) keep.push(item);
+    } catch (err) {
+      console.warn('   ⚠️ Cek komentar tertunda gagal:', String(err.message).slice(0, 120));
+      keep.push(item);
+    }
+  }
+  fs.writeFileSync(PENDING_COMMENTS_PATH, JSON.stringify(keep, null, 2));
+}
+
+async function uploadToYouTube(mp4Path, story) {
+  const auth = buildOAuthClient(YT_TOKEN_PATH);
+  if (!auth) {
+    throw new Error('youtube-token.json belum ada. Jalankan "node youtube-auth.cjs" dulu!');
+  }
+
+  const youtube = google.youtube({ version: 'v3', auth });
+
+  const slotMs = await claimPublishSlot(youtube);
+  const statusBody = {
+    privacyStatus: slotMs ? 'private' : YT_PRIVACY,
+    selfDeclaredMadeForKids: false,
+    containsSyntheticMedia: YT_SYNTHETIC_MEDIA,
+    embeddable: true,
+    publicStatsViewable: true,
+  };
+  if (slotMs) {
+    statusBody.publishAt = new Date(slotMs).toISOString();
+    console.log(`   🗓️ Dijadwalkan tayang: ${new Date(slotMs).toLocaleString('id-ID')} (otomatis publik)`);
+  }
+
+  const response = await youtube.videos.insert({
+    part: ['snippet', 'status'],
+    requestBody: {
+      snippet: {
+        title: story.youtubeTitle.slice(0, 100),
+        description: story.ytDescription,
+        tags: story.ytTags,
+        categoryId: '28',
+        defaultLanguage: 'id',
+        defaultAudioLanguage: 'id',
+      },
+      status: statusBody,
+    },
+    media: { body: fs.createReadStream(mp4Path) },
+  });
+
+  const videoId = response.data.id;
+  const actualPrivacy = response.data.status?.privacyStatus || YT_PRIVACY;
+
+  if (slotMs && !response.data.status?.publishAt) {
+    console.warn('   ⚠️ publishAt tidak diterima server (project belum diaudit?). Video tetap PRIVATE: ubah ke Publik manual di jam ramai.');
+  }
+  if (!slotMs && YT_PRIVACY === 'public' && actualPrivacy === 'private') {
+    console.warn(
+      '   ⚠️ Server YouTube mengunci video menjadi PRIVATE karena project Google Cloud belum diaudit YouTube API.'
+    );
+  }
+
+  if (YT_AUTO_COMMENT && story.firstComment) {
+    if (actualPrivacy === 'private') {
+      // Video private: komentar disimpan dan diposting otomatis begitu video kamu ubah ke Publik/Unlisted
+      addPendingComment(videoId, story.firstComment);
+      console.log(`   💬 Komentar pertama disimpan, otomatis diposting saat video dipublikasikan: "${story.firstComment}"`);
+    } else {
+      await postFirstComment(youtube, videoId, story.firstComment);
+    }
+  }
+
+  return { ...response.data, actualPrivacy };
+}
+
+function removeLocalVideo(file) {
+  if (KEEP_LOCAL || !file) return;
+  try {
+    if (fs.existsSync(file)) {
+      fs.unlinkSync(file);
+      console.log(`🗑️ File lokal dihapus (sudah terunggah): ${path.basename(file)}`);
+    }
+  } catch (err) {
+    console.warn(`⚠️ Gagal menghapus file lokal ${path.basename(file)}: ${err.message}`);
+  }
+}
+
+async function flushPendingUploads() {
+  const list = loadPending();
+  if (list.length === 0) return;
+
+  console.log(`📤 Mencoba mengunggah ulang ${list.length} video yang tertunda...`);
+  const remaining = [];
+  for (const item of list) {
+    if (!fs.existsSync(item.path)) continue;
+    try {
+      const up = await uploadToGoogleDrive(item.path, item.fileName, item.description);
+      console.log(`   ✅ Terunggah: ${up.name} -> ${up.webViewLink}`);
+      removeLocalVideo(item.path);
+    } catch (err) {
+      console.warn(`   ⚠️ Masih gagal mengunggah ${item.fileName}: ${err.message}`);
+      remaining.push(item);
+    }
+  }
+  savePending(remaining);
+}
+
+// ============================================================================
+// 9. BERSIHKAN VIDEO LAMA DI out/
+// ============================================================================
+function cleanupOldOutputs() {
+  try {
+    const pendingPaths = new Set(loadPending().map((p) => path.resolve(p.path)));
+    const limit = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
+
+    for (const f of fs.readdirSync(OUT_DIR)) {
+      if (!/\.(mp4|png)$/i.test(f)) continue;
+      const full = path.join(OUT_DIR, f);
+      if (pendingPaths.has(path.resolve(full))) continue;
+      if (fs.statSync(full).mtimeMs < limit) {
+        fs.unlinkSync(full);
+        console.log(`🧹 Hapus file lama: ${f}`);
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ Gagal membersihkan folder out:', err.message);
+  }
+}
+
+// ============================================================================
+// 10. EKSEKUSI SIKLUS + LOOP NONSTOP
+// ============================================================================
+let isRunning = false;
+let nextFullAt = 0;
+let lastCycleOk = true;
+
+function scheduleNext(delayMs, mode) {
+  const nextRunTime = new Date(Date.now() + delayMs).toLocaleString('id-ID');
+  const label = mode === 'uploadOnly' ? 'percobaan unggah ulang' : 'produksi berikutnya';
+  console.log(`⏳ Jadwal ${label}: ${nextRunTime}`);
+  setTimeout(() => runSingleCycle(mode), delayMs);
+}
+
+async function runSingleCycle(mode = 'full') {
+  if (isRunning) return;
+  isRunning = true;
+
+  const stamp = Date.now();
+  const wavFileName = `auto_vo_${stamp}.wav`;
+  const propsFileName = `auto_props_${stamp}.json`;
+  const wavFullPath = path.join(PUBLIC_DIR, wavFileName);
+  const propsFullPath = path.join(PUBLIC_DIR, propsFileName);
+
+  let nextMode = 'full';
+  let nextDelay = PRODUCE_TIMES.length ? Math.max(60 * 1000, nextClockTime(PRODUCE_TIMES, Date.now()) - Date.now()) : INTERVAL_MS;
+
+  console.log('\n======================================================');
+  console.log(
+    `🚀 [${new Date().toLocaleString('id-ID')}] ${
+      mode === 'uploadOnly' ? 'UNGGAH ULANG' : 'MEMULAI PRODUKSI'
+    } (${GEMINI_KEYS.length} API Key aktif | Durasi mengikuti suara | YT: ${YT_UPLOAD ? YT_PRIVACY : 'OFF'})`
+  );
+  console.log('======================================================');
+
+  try {
+    if (mode === 'uploadOnly') {
+      await flushPendingUploads();
+      if (loadPending().length > 0) {
+        nextMode = 'uploadOnly';
+        nextDelay = RETRY_MS;
+      } else {
+        nextDelay = Math.max(60 * 1000, nextFullAt - Date.now());
+      }
+      return;
+    }
+
+    nextFullAt = PRODUCE_TIMES.length ? nextClockTime(PRODUCE_TIMES, Date.now()) : Date.now() + INTERVAL_MS;
+
+    try {
+      await flushPendingUploads();
+    } catch (err) {
+      console.warn('⚠️ Gagal memproses antrian upload:', err.message);
+    }
+    try {
+      await flushPendingComments();
+    } catch (err) {
+      console.warn('⚠️ Gagal memproses komentar tertunda:', err.message);
+    }
+
+    if (await queueIsFull()) {
+      console.log(`⏸️ Sudah ada ${globalThis.__queueCount ?? '?'} video terjadwal di YouTube (batas ${MAX_QUEUE_SLOTS}). Produksi dilewati dulu; kalau ada yang kamu hapus, slotnya terisi lagi di siklus berikutnya.`);
+      return;
+    }
+
+    console.log('📝 [1/4] Membuat naskah & storyboard 3D dengan Gemini...');
+    const story = await generateScriptAndStoryboard();
+    console.log(`   Judul  : ${story.youtubeTitle}`);
+    console.log(`   Lokasi : ${story.place} | Adegan: ${story.scenes.length}`);
+    console.log(`   Properti: ${story.scenes.map((s) => s.prop).join(' -> ')}`);
+
+    console.log(`🎙️ [2/4] Merekam voiceover dengan suara "${TTS_VOICE}"...`);
+    const { voiceDurationSec, timedScenes, mouth } = await generateVoiceoverPuck(story.scenes, wavFullPath);
+    // Durasi total: suara + kartu penutup. Jika kurang dari target, kartu penutup diperpanjang (maks 4.5 dtk).
+    let totalDurationSec = voiceDurationSec + OUTRO_SEC;
+    if (totalDurationSec > MAX_VIDEO_SEC) {
+      console.warn(`   ⚠️ Suara ${voiceDurationSec}s terlalu panjang untuk batas ${MAX_VIDEO_SEC}s, kartu penutup dipersingkat.`);
+      totalDurationSec = MAX_VIDEO_SEC;
+    }
+    totalDurationSec = Math.max(8, Number(totalDurationSec.toFixed(1)));
+    console.log(
+      `   Durasi suara: ${voiceDurationSec}s → Total video: ${totalDurationSec}s (durasi mengikuti suara)`
+    );
+    if (mouth.open.length) console.log(`   Lip-sync dari suara siap (${mouth.open.length} frame, nada rata-rata ~${mouth.pitchMedianHz || '?'} Hz)`);
+
+    const safeSlug =
+      story.youtubeTitle
+        .replace(/#[^\s#]+/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '')
+        .slice(0, 45) || `infinite_it_${stamp}`;
+    const mp4FileName = `${safeSlug}_${stamp}.mp4`;
+    const mp4FullPath = path.join(OUT_DIR, mp4FileName);
+
+    const propsPayload = {
+      audioFile: wavFileName,
+      bgmFile: fs.existsSync(path.join(PUBLIC_DIR, 'bgm.wav')) ? 'bgm.wav' : '',
+      sfxFile: fs.existsSync(path.join(PUBLIC_DIR, 'sfx-whoosh.wav')) ? 'sfx-whoosh.wav' : '',
+      durationInSeconds: totalDurationSec,
+      voiceDurationSec,
+      topic: story.topicBadge,
+      topicBadge: story.topicBadge,
+      hookText: story.hookText,
+      place: story.place,
+      stageMode: timedScenes[0]?.stage || 'presenter_stage',
+      scenes: timedScenes,
+      subtitles: [],
+      mouthOpen: mouth.open,
+      mouthWide: mouth.wide,
+      mouthEmph: mouth.emph,
+      outroTitle: story.outroTitle,
+      outroDesc: story.outroDesc,
+    };
+    fs.writeFileSync(propsFullPath, JSON.stringify(propsPayload, null, 2));
+
+    console.log('🎬 [3/4] Merender video 3D Remotion (harap tunggu)...');
+    await renderRemotionVideo(propsFullPath, mp4FullPath);
+    console.log(`   Render selesai: out/${mp4FileName}`);
+
+    saveHistory({ title: story.youtubeTitle, ...story.meta });
+
+    console.log('☁️ [4/4] Mengunggah video ke Google Drive & YouTube...');
+    const driveDescription = [
+      `JUDUL:\n${story.youtubeTitle}`,
+      `DESKRIPSI:\n${story.ytDescription}`,
+      `TAGS: ${story.ytTags.join(', ')}`,
+      `KOMENTAR PERTAMA (pin 1 ketukan di YouTube):\n${story.firstComment || story.outroTitle}`,
+      `NASKAH:\n${story.scenes.map((s) => s.subtitle).join(' ')}`,
+    ].join('\n\n');
+
+    let driveOk = false;
+    try {
+      const uploaded = await uploadToGoogleDrive(mp4FullPath, mp4FileName, driveDescription);
+      driveOk = true;
+      console.log('✅ SUKSES TERUPLOAD KE GOOGLE DRIVE!');
+      console.log(`   Nama File : ${uploaded.name}`);
+      console.log(`   Link Drive: ${uploaded.webViewLink}`);
+    } catch (uploadErr) {
+      console.error('❌ Upload Drive gagal, video disimpan & dicoba lagi nanti:', uploadErr.message);
+      const pending = loadPending();
+      pending.push({ path: mp4FullPath, fileName: mp4FileName, description: driveDescription });
+      savePending(pending);
+      nextMode = 'uploadOnly';
+      nextDelay = RETRY_MS;
+    }
+
+    let ytOk = !YT_UPLOAD;
+    if (YT_UPLOAD) {
+      try {
+        const yt = await uploadToYouTube(mp4FullPath, story);
+        ytOk = true;
+        console.log(`▶️ SUKSES TERUPLOAD KE YOUTUBE (${yt.actualPrivacy} | AI=${YT_SYNTHETIC_MEDIA} | Kids=false)!`);
+        console.log(`   https://youtube.com/shorts/${yt.id}`);
+      } catch (ytErr) {
+        console.error('❌ Upload YouTube gagal (video tetap aman di Drive/out):', ytErr.message);
+      }
+    }
+
+    if (driveOk && ytOk) {
+      removeLocalVideo(mp4FullPath);
+    }
+
+    cleanupOldOutputs();
+  } catch (err) {
+    lastCycleOk = false;
+    console.error('❌ Terjadi error pada siklus ini:', err.message);
+    nextMode = 'full';
+    nextDelay = RETRY_MS;
+    nextFullAt = Date.now() + RETRY_MS;
+  } finally {
+    try {
+      if (fs.existsSync(wavFullPath)) fs.unlinkSync(wavFullPath);
+      if (fs.existsSync(propsFullPath)) fs.unlinkSync(propsFullPath);
+    } catch (_) {}
+
+    isRunning = false;
+    if (ONCE_MODE) return; // tidak menjadwalkan siklus berikutnya; proses akan keluar
+    if (nextMode === 'full' && PRODUCE_TIMES.length && nextDelay !== RETRY_MS) {
+      // hitung ulang dari jam sekarang (siklus yang lama tidak boleh menggeser jam produksi)
+      nextDelay = Math.max(60 * 1000, nextClockTime(PRODUCE_TIMES, Date.now()) - Date.now());
+    }
+    scheduleNext(nextDelay, nextMode);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// CLI KOMENTAR (untuk video yang sudah terlanjur diunggah / posting manual cepat)
+//   node auto-pilot.cjs --comments                      -> cek & posting komentar tertunda sekarang
+//   node auto-pilot.cjs --comment VIDEO_ID "teks"       -> posting komentar ke video tertentu
+// ----------------------------------------------------------------------------
+async function runCommentCli(args) {
+  if (args.includes('--comments')) {
+    await flushPendingComments(true);
+    return;
+  }
+  const idx = args.indexOf('--comment');
+  const videoId = String(args[idx + 1] || '').replace(/^.*(?:shorts\/|v=|youtu\.be\/)/, '').split(/[?&#]/)[0].trim();
+  const text = args.slice(idx + 2).join(' ').trim();
+  if (!videoId) {
+    console.log('Pemakaian: node auto-pilot.cjs --comment VIDEO_ID "teks komentar"');
+    return;
+  }
+  const auth = buildOAuthClient(YT_TOKEN_PATH);
+  if (!auth) throw new Error('youtube-token.json belum ada. Jalankan "node youtube-auth.cjs" dulu!');
+  const youtube = google.youtube({ version: 'v3', auth });
+  const list = loadJson(PENDING_COMMENTS_PATH, []);
+  const pendingItem = list.find((x) => x.videoId === videoId);
+  const finalText = text || (pendingItem && pendingItem.text) || '';
+  if (!finalText) {
+    console.log('Tulis teks komentarnya: node auto-pilot.cjs --comment VIDEO_ID "teks komentar"');
+    return;
+  }
+  const ok = await postFirstComment(youtube, videoId, finalText);
+  if (ok && pendingItem) {
+    fs.writeFileSync(PENDING_COMMENTS_PATH, JSON.stringify(list.filter((x) => x.videoId !== videoId), null, 2));
+  }
+}
+
+if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('⚠️ Unhandled rejection:', reason);
+  });
+  const cliArgs = process.argv.slice(2);
+  if (cliArgs.includes('--comments') || cliArgs.includes('--comment')) {
+    runCommentCli(cliArgs)
+      .then(() => process.exit(0))
+      .catch((err) => {
+        console.error('❌', err.message);
+        process.exit(1);
+      });
+  } else if (ONCE_MODE) {
+    console.log('🤖 Mode sekali jalan (cek antrian → produksi bila perlu → keluar)');
+    runSingleCycle('full')
+      .then(() => {
+        console.log(lastCycleOk ? '✅ Selesai.' : '❌ Siklus gagal (akan dicoba lagi di jadwal berikutnya).');
+        process.exit(lastCycleOk ? 0 : 1);
+      })
+      .catch((err) => {
+        console.error('❌', err.message);
+        process.exit(1);
+      });
+  } else if (cliArgs.includes('--slots')) {
+    const last = lastPublishSlot();
+    console.log(last ? `Slot tayang terakhir yang terpakai: ${new Date(last).toLocaleString('id-ID')}` : 'Belum ada slot terpakai.');
+    console.log(`Jam tayang: ${process.env.PUBLISH_TIMES || '(tidak diatur)'} | batas antrian: ${MAX_QUEUE_HOURS} jam`);
+    console.log('Untuk mengosongkan antrian slot: hapus file publish_slots.json');
+    process.exit(0);
+  } else {
+    if (PRODUCE_TIMES.length && process.env.RUN_ON_START !== 'true') {
+      // Mode jadwal jam ramai: jangan langsung produksi saat dinyalakan, tunggu jam produksi berikutnya
+      const nxt = nextClockTime(PRODUCE_TIMES, Date.now());
+      console.log(`🕒 Mode jadwal aktif. Produksi pertama: ${new Date(nxt).toLocaleString('id-ID')} (set RUN_ON_START=true untuk langsung produksi saat start)`);
+      nextFullAt = nxt;
+      scheduleNext(nxt - Date.now(), 'full');
+    } else {
+      runSingleCycle();
+    }
+    // Cek komentar tertunda tiap 15 menit (tanpa menunggu siklus produksi berikutnya)
+    setInterval(() => {
+      flushPendingComments().catch((err) => console.warn('⚠️ Cek komentar tertunda gagal:', err.message));
+    }, 15 * 60 * 1000);
+  }
+} else {
+  module.exports = {
+    buildPlan,
+    pickTopic,
+    topicStems,
+    sharedStems,
+    sanitizeStory,
+    callGeminiWithFailover,
+    flushPendingUploads,
+    removeLocalVideo,
+    generateVoiceoverPuck,
+    normalizePcm,
+    computeMouthData,
+    flushPendingComments,
+    runCommentCli,
+    uploadToYouTube,
+    TOPIC_BANK,
+    VALID_PROPS,
+  };
+}

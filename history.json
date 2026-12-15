@@ -326,5 +326,17 @@
     "actionSeq": "intro_hook>delete_trash>typing_work>shield_protect>hidden_data>outro_cta",
     "stageSeq": "cafe_table>hacker_desk>holo_console>presenter_stage>smartphone_giant>presenter_stage",
     "createdAt": "2026-12-14T13:14:40.983Z"
+  },
+  {
+    "title": "Kenapa USB Selalu Salah Colok di Awal? 🔌 Mitos vs Desain! #Shorts #TechFacts",
+    "topic": "kenapa kabel USB selalu salah colok di percobaan pertama",
+    "category": "FAKTA UNIK IT",
+    "place": "neon_cyber_lab",
+    "arcId": "mitos",
+    "hookId": "fakta",
+    "hook": "Gak cuma kamu, desain colokan USB memang sengaja dibuat bikin serba salah!",
+    "actionSeq": "intro_hook>typing_work>delete_trash>shield_protect>hidden_data>shield_protect>outro_cta",
+    "stageSeq": "presenter_stage>cafe_table>smartphone_giant>presenter_stage>cafe_table>presenter_stage>holo_console",
+    "createdAt": "2026-12-15T06:20:12.554Z"
   }
 ]

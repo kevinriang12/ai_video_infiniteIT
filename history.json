@@ -350,5 +350,17 @@
     "actionSeq": "intro_hook>shield_protect>delete_trash>hidden_data>shield_protect>outro_cta",
     "stageSeq": "smartphone_giant>presenter_stage>holo_console>cafe_table>smartphone_giant>presenter_stage",
     "createdAt": "2026-12-15T10:29:04.725Z"
+  },
+  {
+    "title": "Buku Telepon Internet Bisa Dipalsu?! Awas DNS Spoofing #CyberSecurity #InternetTips #Shorts",
+    "topic": "DNS itu buku telepon internet, dan bisa dipalsukan",
+    "category": "RAHASIA INTERNET",
+    "place": "cloud_datacenter",
+    "arcId": "serangan",
+    "hookId": "salah",
+    "hook": "Hampir semua orang salah di bagian ini saat mau login situs bank!",
+    "actionSeq": "intro_hook>hidden_data>delete_trash>shield_protect>hacker_spy>shield_protect>outro_cta",
+    "stageSeq": "cafe_table>smartphone_giant>hacker_desk>holo_console>hacker_desk>presenter_stage>smartphone_giant",
+    "createdAt": "2026-12-15T18:37:00.508Z"
   }
 ]

@@ -338,5 +338,17 @@
     "actionSeq": "intro_hook>typing_work>delete_trash>shield_protect>hidden_data>shield_protect>outro_cta",
     "stageSeq": "presenter_stage>cafe_table>smartphone_giant>presenter_stage>cafe_table>presenter_stage>holo_console",
     "createdAt": "2026-12-15T06:20:12.554Z"
+  },
+  {
+    "title": "Nekat Klik File APK di WhatsApp? Ini Akibatnya! 🚨📱 #Shorts #InfiniteIT",
+    "topic": "apa yang terjadi kalau kamu menginstal file APK dari link WhatsApp",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "cerita",
+    "hook": "Temanmu kirim undangan nikah format APK lewat WhatsApp dan kamu pencet.",
+    "actionSeq": "intro_hook>shield_protect>delete_trash>hidden_data>shield_protect>outro_cta",
+    "stageSeq": "smartphone_giant>presenter_stage>holo_console>cafe_table>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-15T10:29:04.725Z"
   }
 ]

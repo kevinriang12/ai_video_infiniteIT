@@ -398,5 +398,17 @@
     "actionSeq": "intro_hook>delete_trash>hacker_spy>typing_work>hidden_data>outro_cta",
     "stageSeq": "cafe_table>smartphone_giant>cafe_table>holo_console>smartphone_giant>presenter_stage",
     "createdAt": "2026-12-16T12:14:45.116Z"
+  },
+  {
+    "title": "Cloud Itu Cuma Komputer Orang Lain? Ini Rahasianya! ☁️💻 #Teknologi #Shorts",
+    "topic": "cloud itu sebenarnya komputer milik orang lain",
+    "category": "CLOUD & DATA",
+    "place": "cloud_datacenter",
+    "arcId": "sebelum",
+    "hookId": "cerita",
+    "hook": "HP kamu mendadak muncul peringatan memori penuh tepat saat ingin menyimpan foto penting?",
+    "actionSeq": "intro_hook>delete_trash>hacker_spy>hidden_data>delete_trash>outro_cta",
+    "stageSeq": "smartphone_giant>holo_console>cafe_table>smartphone_giant>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-16T17:49:22.162Z"
   }
 ]

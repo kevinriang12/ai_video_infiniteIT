@@ -362,5 +362,17 @@
     "actionSeq": "intro_hook>hidden_data>delete_trash>shield_protect>hacker_spy>shield_protect>outro_cta",
     "stageSeq": "cafe_table>smartphone_giant>hacker_desk>holo_console>hacker_desk>presenter_stage>smartphone_giant",
     "createdAt": "2026-12-15T18:37:00.508Z"
+  },
+  {
+    "title": "Kenapa Pesan Menang Hadiah Selalu Jebakan? #PenipuanDigital #Shorts",
+    "topic": "kenapa pesan kamu menang hadiah selalu jebakan",
+    "category": "PENIPUAN DIGITAL",
+    "place": "smartphone_lab",
+    "arcId": "jejak",
+    "hookId": "peringatan",
+    "hook": "Awas pesan menang hadiah yang kamu terima ternyata adalah jebakan maut!",
+    "actionSeq": "intro_hook>hidden_data>shield_protect>hacker_spy>shield_protect>hacker_spy>outro_cta",
+    "stageSeq": "smartphone_giant>cafe_table>presenter_stage>hacker_desk>presenter_stage>hacker_desk>presenter_stage",
+    "createdAt": "2026-12-16T00:28:25.301Z"
   }
 ]

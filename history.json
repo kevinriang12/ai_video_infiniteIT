@@ -386,5 +386,17 @@
     "actionSeq": "intro_hook>typing_work>hacker_spy>delete_trash>typing_work>shield_protect>outro_cta",
     "stageSeq": "holo_console>cafe_table>presenter_stage>holo_console>hacker_desk>smartphone_giant>presenter_stage",
     "createdAt": "2026-12-16T06:21:41.141Z"
+  },
+  {
+    "title": "Internet Kencang Tapi Game Tetap Lag? Ini Rahasianya! 🎮📶 #Shorts #Teknologi",
+    "topic": "kenapa ping tinggi bikin game lag padahal internet kencang",
+    "category": "WI-FI & JARINGAN",
+    "place": "cyber_cafe",
+    "arcId": "jebakan",
+    "hookId": "kontras",
+    "hook": "Kecepatan ratusan megabit ternyata gak menjamin game kamu bebas lag patah-patah!",
+    "actionSeq": "intro_hook>delete_trash>hacker_spy>typing_work>hidden_data>outro_cta",
+    "stageSeq": "cafe_table>smartphone_giant>cafe_table>holo_console>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-16T12:14:45.116Z"
   }
 ]

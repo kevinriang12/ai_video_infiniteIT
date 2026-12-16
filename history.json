@@ -410,5 +410,17 @@
     "actionSeq": "intro_hook>delete_trash>hacker_spy>hidden_data>delete_trash>outro_cta",
     "stageSeq": "smartphone_giant>holo_console>cafe_table>smartphone_giant>hacker_desk>presenter_stage",
     "createdAt": "2026-12-16T17:49:22.162Z"
+  },
+  {
+    "title": "Siapa Saja yang Tahu Riwayat Browsing Kamu? 📱👀 #PrivasiDigital #KeamananSiber #Shorts",
+    "topic": "siapa saja yang bisa melihat riwayat browsermu",
+    "category": "PRIVASI DIGITAL",
+    "place": "neon_cyber_lab",
+    "arcId": "serangan",
+    "hookId": "bayangkan",
+    "hook": "Bayangkan HP kamu tiba-tiba membeberkan daftar riwayat situs pribadi ke operator seluler!",
+    "actionSeq": "intro_hook>hidden_data>delete_trash>hacker_spy>delete_trash>hacker_spy>outro_cta",
+    "stageSeq": "holo_console>cafe_table>hacker_desk>presenter_stage>smartphone_giant>presenter_stage>holo_console",
+    "createdAt": "2026-12-16T18:16:10.800Z"
   }
 ]

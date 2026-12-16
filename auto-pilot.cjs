@@ -148,7 +148,7 @@ const KEEP_LOCAL = String(process.env.KEEP_LOCAL || 'false').toLowerCase() === '
 const TTS_VOICE = (process.env.TTS_VOICE || 'Puck').trim();
 const TTS_STYLE = (
   process.env.TTS_STYLE ||
-  'Say in an energetic, expressive content creator voice'
+  'energetic, expressive content creator voice'
 ).trim();
 const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'true').toLowerCase() === 'true';
 const EMOTION_STYLE = {
@@ -181,12 +181,12 @@ const VOICE_GOAL_SEC = Number(process.env.VOICE_GOAL_SEC) || 31.5;
 function loadWps() {
   try {
     const v = Number(JSON.parse(fs.readFileSync(TTS_RATE_FILE, 'utf8')).wps);
-    if (v > 1.2 && v < 3.2) return v;
+    if (v > 1.55 && v < 3.2) return v;
   } catch (_) {}
-  return 1.8; // perkiraan awal yang konservatif
+  return 2.2; // kecepatan wajar TTS Indonesia (kata/detik)
 }
 function saveWps(measured) {
-  if (!(measured > 1.0 && measured < 3.5)) return;
+  if (!(measured > 1.55 && measured < 3.5)) return;
   const prev = loadWps();
   const next = Number((prev * 0.4 + measured * 0.6).toFixed(3));
   try { fs.writeFileSync(TTS_RATE_FILE, JSON.stringify({ wps: next, updatedAt: new Date().toISOString() })); } catch (_) {}
@@ -1165,8 +1165,18 @@ function decodeInlineAudio(inlineData) {
 function buildTtsText(text, emotion) {
   if (!TTS_EXPRESSIVE) return text;
   const emo = EMOTION_STYLE[emotion];
-  const style = TTS_STYLE.replace(/:/g, ',');
-  return `${style}${emo ? `, ${emo}` : ''}: ${text}`;
+  const cleanStyle = TTS_STYLE
+    .replace(/^say\s+in\s+(an?\s+)?/i, '')
+    .replace(/[:#]/g, ',')
+    .trim();
+  return [
+    '# AUDIO PROFILE: Kreator Teknologi Indonesia',
+    "## DIRECTOR'S NOTES",
+    `Style: ${cleanStyle}${emo ? `, ${emo}` : ''}. Natural, punchy Indonesian short-form narration.`,
+    '',
+    '### TRANSCRIPT',
+    text,
+  ].join('\n');
 }
 
 function normalizePcm(pcm, targetRms = 0.14, peakLimit = 0.92) {
@@ -1269,15 +1279,20 @@ async function requestTts(text) {
 }
 
 async function requestTtsStyled(text, emotion) {
-  const plain = String(text || '');
+  const plain = String(text || '').trim();
   if (!TTS_EXPRESSIVE) return requestTts(plain);
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
   try {
     const r = await requestTts(buildTtsText(plain, emotion));
     const dur = r.pcm.length / 2 / r.sampleRate;
-    const expected = words / loadWps();
-    if (dur / words > 0.8 || (words >= 8 && dur > expected * 1.4 + 1.2)) {
-      console.warn(`ℹ️ Instruksi gaya suara kemungkinan ikut terbaca (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`);
+    const wps = Math.max(2.0, loadWps());
+    const expected = words / wps;
+    // Prompt yang bocor menambah ~2.5-4.5 detik ekstra; batas ketat ini langsung menangkapnya
+    const maxCleanDur = Math.max(expected * 1.28 + 0.9, words * 0.56 + 0.8);
+    if (dur > maxCleanDur) {
+      console.warn(
+        `ℹ️ Instruksi gaya suara terdeteksi bocor (${dur.toFixed(1)}s > batas ${maxCleanDur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`
+      );
       return await requestTts(plain);
     }
     return r;

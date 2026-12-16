@@ -374,5 +374,17 @@
     "actionSeq": "intro_hook>hidden_data>shield_protect>hacker_spy>shield_protect>hacker_spy>outro_cta",
     "stageSeq": "smartphone_giant>cafe_table>presenter_stage>hacker_desk>presenter_stage>hacker_desk>presenter_stage",
     "createdAt": "2026-12-16T00:28:25.301Z"
+  },
+  {
+    "title": "Kenapa OTP SMS Sangat Bahaya? Ini Alasannya! 🚨📱 #Security #TipsTekno #Shorts",
+    "topic": "verifikasi dua langkah: kenapa kode lewat SMS paling lemah",
+    "category": "PASSWORD & AKUN",
+    "place": "neon_cyber_lab",
+    "arcId": "bedah",
+    "hookId": "tanya",
+    "hook": "Masih pakai SMS untuk verifikasi dua langkah? Ternyata ini cara paling rapuh!",
+    "actionSeq": "intro_hook>typing_work>hacker_spy>delete_trash>typing_work>shield_protect>outro_cta",
+    "stageSeq": "holo_console>cafe_table>presenter_stage>holo_console>hacker_desk>smartphone_giant>presenter_stage",
+    "createdAt": "2026-12-16T06:21:41.141Z"
   }
 ]

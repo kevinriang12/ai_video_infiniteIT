@@ -422,5 +422,17 @@
     "actionSeq": "intro_hook>hidden_data>delete_trash>hacker_spy>delete_trash>hacker_spy>outro_cta",
     "stageSeq": "holo_console>cafe_table>hacker_desk>presenter_stage>smartphone_giant>presenter_stage>holo_console",
     "createdAt": "2026-12-16T18:16:10.800Z"
+  },
+  {
+    "title": "Cara Cek Email Pernah Bocor Cuma 5 Detik! 🔐💻 #KeamananSiber #Shorts",
+    "topic": "cara mengecek apakah emailmu pernah bocor dalam kebocoran data",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "salah",
+    "hook": "Hampir semua orang salah di bagian ini saat memeriksa riwayat kebocoran akun!",
+    "actionSeq": "intro_hook>hidden_data>hacker_spy>delete_trash>shield_protect>typing_work>outro_cta",
+    "stageSeq": "holo_console>smartphone_giant>presenter_stage>hacker_desk>smartphone_giant>cafe_table>presenter_stage",
+    "createdAt": "2026-12-17T06:16:56.347Z"
   }
 ]

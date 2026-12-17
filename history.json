@@ -434,5 +434,17 @@
     "actionSeq": "intro_hook>hidden_data>hacker_spy>delete_trash>shield_protect>typing_work>outro_cta",
     "stageSeq": "holo_console>smartphone_giant>presenter_stage>hacker_desk>smartphone_giant>cafe_table>presenter_stage",
     "createdAt": "2026-12-17T06:16:56.347Z"
+  },
+  {
+    "title": "Aplikasi Senter Minta Akses Kontak? Hati-Hati! 🔦📱 #KeamananHP #PrivasiData #Shorts",
+    "topic": "kenapa aplikasi senter minta akses kontak dan lokasi",
+    "category": "KEAMANAN HP",
+    "place": "smartphone_lab",
+    "arcId": "jebakan",
+    "hookId": "tanya",
+    "hook": "Kenapa aplikasi senter sederhana butuh tahu daftar kontak dan lokasimu?",
+    "actionSeq": "intro_hook>hacker_spy>delete_trash>typing_work>shield_protect>typing_work>outro_cta",
+    "stageSeq": "smartphone_giant>cafe_table>holo_console>hacker_desk>presenter_stage>cafe_table>presenter_stage",
+    "createdAt": "2026-12-17T12:14:39.703Z"
   }
 ]

@@ -458,5 +458,17 @@
     "actionSeq": "intro_hook>shield_protect>typing_work>hidden_data>shield_protect>outro_cta",
     "stageSeq": "cafe_table>presenter_stage>hacker_desk>smartphone_giant>holo_console>presenter_stage",
     "createdAt": "2026-12-18T05:54:16.739Z"
+  },
+  {
+    "title": "Kenapa Alamat Email Bisa Melacak Lokasimu? 📧🔍 #Shorts #PrivasiDigital #TechTips",
+    "topic": "kenapa alamat email bisa dipakai untuk melacakmu",
+    "category": "PRIVASI DIGITAL",
+    "place": "modern_studio",
+    "arcId": "jejak",
+    "hookId": "mitos",
+    "hook": "Kamu pasti percaya email itu cuma pesan tulisan biasa, padahal enggak!",
+    "actionSeq": "intro_hook>typing_work>delete_trash>typing_work>delete_trash>hidden_data>outro_cta",
+    "stageSeq": "smartphone_giant>cafe_table>hacker_desk>holo_console>smartphone_giant>presenter_stage>smartphone_giant",
+    "createdAt": "2026-12-18T12:22:45.246Z"
   }
 ]

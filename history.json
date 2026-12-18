@@ -446,5 +446,17 @@
     "actionSeq": "intro_hook>hacker_spy>delete_trash>typing_work>shield_protect>typing_work>outro_cta",
     "stageSeq": "smartphone_giant>cafe_table>holo_console>hacker_desk>presenter_stage>cafe_table>presenter_stage",
     "createdAt": "2026-12-17T12:14:39.703Z"
+  },
+  {
+    "title": "Awas QR Code Palsu Menguras Saldo! 🚨💳 #CyberSecurity #TipsTekno #Shorts",
+    "topic": "QR code palsu di parkiran dan restoran (quishing)",
+    "category": "PENIPUAN DIGITAL",
+    "place": "cyber_cafe",
+    "arcId": "detektif",
+    "hookId": "kontras",
+    "hook": "Niat bayar parkir seribu perak, eh saldo tabunganmu malah ludes terkuras!",
+    "actionSeq": "intro_hook>shield_protect>typing_work>hidden_data>shield_protect>outro_cta",
+    "stageSeq": "cafe_table>presenter_stage>hacker_desk>smartphone_giant>holo_console>presenter_stage",
+    "createdAt": "2026-12-18T05:54:16.739Z"
   }
 ]

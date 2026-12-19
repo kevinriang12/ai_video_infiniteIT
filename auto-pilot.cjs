@@ -148,7 +148,7 @@ const KEEP_LOCAL = String(process.env.KEEP_LOCAL || 'false').toLowerCase() === '
 const TTS_VOICE = (process.env.TTS_VOICE || 'Puck').trim();
 const TTS_STYLE = (
   process.env.TTS_STYLE ||
-  'energetic, expressive content creator voice'
+  'Say in an energetic, expressive content creator voice'
 ).trim();
 const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'true').toLowerCase() === 'true';
 const EMOTION_STYLE = {
@@ -181,12 +181,12 @@ const VOICE_GOAL_SEC = Number(process.env.VOICE_GOAL_SEC) || 31.5;
 function loadWps() {
   try {
     const v = Number(JSON.parse(fs.readFileSync(TTS_RATE_FILE, 'utf8')).wps);
-    if (v > 1.55 && v < 3.2) return v;
+    if (v > 1.2 && v < 3.2) return v;
   } catch (_) {}
-  return 2.2; // kecepatan wajar TTS Indonesia (kata/detik)
+  return 1.8; // perkiraan awal yang konservatif
 }
 function saveWps(measured) {
-  if (!(measured > 1.55 && measured < 3.5)) return;
+  if (!(measured > 1.0 && measured < 3.5)) return;
   const prev = loadWps();
   const next = Number((prev * 0.4 + measured * 0.6).toFixed(3));
   try { fs.writeFileSync(TTS_RATE_FILE, JSON.stringify({ wps: next, updatedAt: new Date().toISOString() })); } catch (_) {}
@@ -1031,6 +1031,247 @@ ATURAN JSON OUTPUT:
 Kembalikan HANYA JSON murni sesuai struktur di atas tanpa markdown.`;
 }
 
+
+// ============================================================================
+// 4B. MODE CERITA SINEMATIK (banyak karakter, banyak lokasi, ide bisnis)
+// ============================================================================
+const STORY_MODE = String(process.env.STORY_MODE || 'true').toLowerCase() !== 'false';
+const STORY_WORDS_MIN = Number(process.env.STORY_WORDS_MIN) || 90;
+const STORY_WORDS_MAX = Number(process.env.STORY_WORDS_MAX) || 190;
+const CAST_CATALOG = {
+  host: 'Kak Infi, pemandu channel (hoodie biru, rambut keriting) - penjelas/ahli yang menerangkan cara kerja & solusi',
+  ibu: 'Ibu rumah tangga (daster pink)',
+  ibu_hijab: 'Ibu berhijab ungu, bisa pengusaha rumahan/pembeli online',
+  bapak: 'Bapak-bapak berkumis (kaos abu)',
+  kakek: 'Kakek berpeci & berjanggut putih',
+  nenek: 'Nenek berkacamata (kebaya hijau)',
+  anak: 'Anak kecil (kaos kuning)',
+  remaja_cewek: 'Remaja perempuan rambut panjang (hoodie tosca)',
+  remaja_cowok: 'Remaja laki-laki bertopi merah (hoodie oranye)',
+  bos: 'Bos/atasan berjas & dasi merah',
+  karyawan: 'Karyawan kantor berkemeja putih',
+  pedagang: 'Pemilik warung/toko (celemek merah, topi hijau)',
+  kurir: 'Kurir paket (jaket & helm oranye)',
+  hacker: 'Peretas/penjahat siber (hoodie hitam, kacamata gelap)',
+  penipu: 'Penipu (topi hitam, kacamata gelap, dasi kuning)',
+  polisi: 'Petugas polisi',
+  cs: 'Customer service/petugas bank (blazer biru)',
+};
+const CAST_ROLES = Object.keys(CAST_CATALOG);
+const STORY_SETS = {
+  ruang_tamu: 'ruang tamu rumah (sofa, TV, tanaman)',
+  kamar: 'kamar tidur + meja belajar/komputer',
+  warung: 'warung/toko kelontong (etalase, kasir, QRIS, tenda)',
+  kantor: 'kantor (meja, monitor, papan tulis)',
+  jalan: 'jalan raya & gedung (motor, lampu jalan)',
+  rumah_luar: 'halaman depan rumah (rumah, pagar, pohon)',
+  kafe: 'kafe (bar kopi, lampu gantung, meja)',
+  toko_online: 'gudang toko online (rak paket, meja packing, ring light)',
+  atm: 'bilik ATM/bank',
+  taman: 'taman kota (bangku, pohon, awan)',
+  studio: 'studio polos (untuk penjelasan inti)',
+};
+const STORY_POSES = ['stand_explain', 'point_side', 'present', 'think', 'hold_phone', 'cheer', 'shocked_alert', 'thumbs_up', 'wave', 'sad', 'angry', 'panic', 'hands_hips', 'sit_typing'];
+const STORY_EMOTIONS = ['netral', 'senang', 'bangga', 'kaget', 'takut', 'marah', 'sedih', 'bingung', 'curiga', 'khawatir', 'licik', 'cinta', 'ide', 'semangat', 'lega', 'kaya'];
+const STORY_EMOTES = ['alert', 'question', 'sweat', 'anger', 'heart', 'sparkle', 'idea', 'coin', 'sad'];
+const STORY_SLOTS = ['L', 'CL', 'C', 'CR', 'R'];
+const STORY_SHOTS = ['standard', 'close_up', 'wide', 'low_angle', 'high_angle', 'orbit'];
+const VOICE_MOODS = ['penasaran', 'kaget', 'serius', 'semangat', 'santai'];
+
+function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [] }) {
+  const lines = (obj) => Object.entries(obj).map(([k, v]) => `  - ${k}: ${v}`).join('\n');
+  const props = (topicPick.propsPool || VALID_PROPS).join(', ');
+  return `Kamu adalah penulis skenario konten Shorts edukasi teknologi "INFINITE IT" yang SANGAT jago bercerita. Tugasmu: ubah TOPIK di bawah menjadi MINI FILM CERITA berkarakter (bukan kuliah), yang menghibur, bikin penonton penasaran sampai akhir, memberi ilmu yang berguna, DAN berujung pada IDE BISNIS/PELUANG CUAN yang realistis. Bahasa Indonesia santai sehari-hari.
+
+TOPIK ILMU YANG HARUS TERSELIP: ${topicPick.topic}
+KATEGORI: ${topicPick.category}
+
+ALUR CERITA WAJIB (satu adegan = satu "beat" cerita, tiap adegan 1-2 kalimat pendek 9-22 kata):
+ 1. HOOK (adegan 1): kejadian konkret dengan taruhan jelas, langsung ke tengah masalah, sebut nama tokoh. Contoh gaya: "Bu Sari cuma scan satu QR di warung, semenit kemudian saldonya nol!" Maks 16 kata. JANGAN mirip hook lama: [${recentHooks.join(' | ') || 'belum ada'}]
+ 2. PERKENALAN (1-2 adegan): siapa tokohnya, apa kesehariannya, suasana tempatnya.
+ 3. MASALAH MEMUNCAK (2-3 adegan): kejadian berkembang, emosi tokoh naik (kaget, panik, marah, sedih), ada penjahat/kesalahan/kebiasaan buruk yang bikin masalah.
+ 4. TITIK BALIK + ILMU (2-3 adegan): Kak Infi (host) atau tokoh yang paham menjelaskan APA yang sebenarnya terjadi secara teknis, pakai analogi sehari-hari yang mudah. Di sinilah pengetahuan IT dari topik disampaikan secara akurat.
+ 5. SOLUSI (1-2 adegan): 2-3 langkah jelas yang bisa langsung dipraktikkan penonton. Tokoh mempraktikkannya.
+ 6. HASIL: masalah beres, tokoh lega/senang.
+ 7. IDE BISNIS (1-2 adegan, WAJIB): dari kejadian itu muncul PELUANG USAHA/SKILL berduit yang masuk akal (contoh: jasa audit keamanan HP & akun untuk UMKM, jasa setting QRIS & akun aman, kursus literasi digital untuk orang tua, jasa backup foto & data, konten edukasi). Sebut: usahanya apa, siapa yang butuh, cara mulai dengan modal kecil. Boleh menyebut kisaran harga sebagai CONTOH/ilustrasi, TANPA menjanjikan untung pasti, dan tanpa ide yang merugikan/menipu orang.
+ 8. PENUTUP (adegan terakhir): cliffhanger ke cerita lanjutan ("Besok: ...") + pertanyaan ajakan komentar yang memancing penonton menyebut ide bisnisnya sendiri.
+Total 8-13 adegan, sekitar ${STORY_WORDS_MIN}-${Math.round((STORY_WORDS_MIN + STORY_WORDS_MAX) / 2)} kata (maksimal ${STORY_WORDS_MAX} kata). Durasi mengikuti isi cerita, yang penting TUNTAS dan tidak menggantung.
+
+ATURAN CERITA:
+- Cerita FIKSI terinspirasi kejadian umum; jangan menyebut korban/perusahaan nyata, jangan mengarang statistik atau angka resmi. Kerugian boleh disebut sebagai ilustrasi cerita ("beberapa ratus ribu").
+- Fakta teknis harus akurat. Jangan mengajarkan cara menyerang/meretas orang lain.
+- Dialog boleh ditulis langsung di narasi (contoh: Bu Sari menjerit, "Lho, kok saldonya habis?!").
+- Tiap adegan membawa kejadian atau fakta BARU, tidak mengulang.
+- Judul yang SUDAH ada di channel (cari sudut berbeda): [${existingTitles.slice(0, 70).map((t) => String(t).replace(/#\S+/g, '').trim()).join(' | ') || 'belum ada'}]
+- Nama seri yang sudah dipakai: [${recentSeries.join(' | ') || 'belum ada'}] (boleh melanjutkan satu seri atau membuat seri baru yang catchy).
+
+KOMPONEN VISUAL YANG TERSEDIA (WAJIB hanya memakai id dari daftar ini, supaya bisa dirender):
+LOKASI ("set"):
+${lines(STORY_SETS)}
+KARAKTER ("role"):
+${lines(CAST_CATALOG)}
+POSE: ${STORY_POSES.join(', ')} (sit_typing = duduk mengetik di meja)
+EMOSI WAJAH: ${STORY_EMOTIONS.join(', ')}
+EMOTE di atas kepala (opsional): ${STORY_EMOTES.join(', ')}
+SLOT posisi: ${STORY_SLOTS.join(', ')} (kiri ke kanan)
+KAMERA ("shot"): ${STORY_SHOTS.join(', ')}
+BENDA 3D ("prop", opsional, boleh null): ${props}, atau pilih dari: ${VALID_PROPS.join(', ')}
+
+ATURAN VISUAL (gambar harus hidup, ekspresif, dan SESUAI adegan):
+- "set" harus cocok dengan lokasi yang disebut di narasi; ganti lokasi hanya saat cerita pindah tempat. Pakai minimal 3 lokasi berbeda sepanjang video. Adegan penjelasan inti boleh di "studio" dengan host.
+- "cast" 1-3 karakter per adegan, hanya tokoh yang sedang relevan. Pakai minimal 4 karakter berbeda sepanjang video (tokoh cerita + host + penjahat/figuran).
+- Pose & emosi tiap karakter HARUS mengikuti isi kalimat (kaget -> shocked_alert + kaget; dimarahi -> sad/takut; berhasil -> cheer + senang; mikir -> think + bingung; kejam -> hands_hips + licik). Hindari pose/emosi sama berturut-turut.
+- "speaker" = role karakter yang menjadi fokus kalimat itu (mulutnya bergerak), harus ada di "cast" adegan itu. Pakai "narator" jika murni narasi.
+- Variasikan "shot": close_up untuk emosi kuat, wide untuk lokasi baru, low_angle untuk penjahat/ancaman.
+
+ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
+{
+ "seriesName": "nama seri catchy, contoh: Kisah Warung Bu Sari",
+ "youtubeTitle": "judul menarik berbasis CERITA/RASA PENASARAN, bukan sekadar topik, + 2 hashtag + #Shorts (maks 95 karakter)",
+ "topicBadge": "2-3 kata kapital",
+ "hookText": "2-4 kata KAPITAL besar di layar 2 detik pertama",
+ "bizIdea": "1 kalimat ringkas ide bisnis dari cerita ini (contoh: Jasa audit keamanan HP untuk UMKM)",
+ "ytDescription": "3 bagian singkat: (1) ringkasan cerita memancing penasaran, (2) '💡 IDE BISNIS:' penjelasan 2-3 kalimat ide bisnis & cara mulai (tanpa janji untung), (3) ajakan follow INFINITE IT + 8-10 hashtag termasuk #Shorts #InfiniteIT",
+ "ytTags": ["10-12 kata kunci SEO tanpa #"],
+ "firstComment": "1 pertanyaan komentar pertama yang mengajak penonton menyebut ide bisnis/pengalaman mereka",
+ "outroTitle": "pertanyaan ajakan singkat (maks 55 karakter)",
+ "outroDesc": "1 kalimat ajakan follow INFINITE IT",
+ "scenes": [
+  {
+   "timeBadge": "2-4 kata, contoh: MASALAH DIMULAI",
+   "phonetic": "kalimat voiceover. Istilah Inggris WAJIB ejaan fonetik Indonesia tanpa tanda hubung (QR code -> kyu ar kod, malware -> malwer, phishing -> fising, OTP -> oh te pe, USB -> yu es bi, cloud -> klaud, file -> fail, server -> serfer, AI -> ei ai, link -> link, hacker -> heker). Gaya lisan hidup dengan ?, !, ... dan kata seperti 'nah', 'eh', 'loh'.",
+   "subtitle": "kalimat sama dengan phonetic tetapi ejaan baku & istilah teknis rapi",
+   "highlight": "1-3 kata PERSIS ada di subtitle",
+   "emosi": "salah satu: ${VOICE_MOODS.join(', ')} (nada suara)",
+   "set": "id lokasi",
+   "shot": "id kamera",
+   "speaker": "role atau narator",
+   "cast": [ { "role": "id", "slot": "L|CL|C|CR|R", "pose": "id pose", "emotion": "id emosi", "emote": "opsional" } ],
+   "prop": "id benda atau null",
+   "ui": null atau { "type": "terminal|log|metric|status", "title": "JUDUL", "items": ["..."] } (hanya 1-3 adegan penjelasan teknis; type metric wajib judul memuat kata ILUSTRASI)
+  }
+ ]
+}`;
+}
+
+function sanitizeCinematic(parsed, topicPick) {
+  if (!parsed || !Array.isArray(parsed.scenes)) throw new Error('Format scenes cerita tidak valid.');
+  const base = parsed.scenes.filter((s) => s && typeof s.phonetic === 'string' && s.phonetic.trim().length > 0).slice(0, 14);
+  if (base.length < 6) throw new Error(`Adegan cerita terlalu sedikit (${base.length}, minimal 6).`);
+  const totalWords = base.reduce((a, s) => a + s.phonetic.trim().split(/\s+/).filter(Boolean).length, 0);
+  if (totalWords > STORY_WORDS_MAX + 40) throw new Error(`Naskah cerita terlalu panjang (${totalWords} kata).`);
+  if (totalWords < Math.round(STORY_WORDS_MIN * 0.75)) throw new Error(`Naskah cerita terlalu pendek (${totalWords} kata).`);
+
+  let prevSet = 'studio';
+  let prevProp = '';
+  const usedSets = new Set();
+  const usedRoles = new Set();
+  const scenes = base.map((s, i) => {
+    const isFirst = i === 0;
+    const isLast = i === base.length - 1;
+    const set = STORY_SETS[s.set] ? s.set : prevSet;
+    prevSet = set;
+    usedSets.add(set);
+
+    let cast = (Array.isArray(s.cast) ? s.cast : [])
+      .filter((c) => c && CAST_ROLES.includes(c.role))
+      .slice(0, 3)
+      .map((c) => ({
+        role: c.role,
+        slot: STORY_SLOTS.includes(c.slot) ? c.slot : undefined,
+        pose: STORY_POSES.includes(c.pose) ? c.pose : 'stand_explain',
+        emotion: STORY_EMOTIONS.includes(String(c.emotion || '').toLowerCase()) ? String(c.emotion).toLowerCase() : 'netral',
+        emote: STORY_EMOTES.includes(c.emote) ? c.emote : undefined,
+      }));
+    if (!cast.length) cast = [{ role: 'host', pose: 'stand_explain', emotion: 'netral' }];
+    // hilangkan slot ganda; bila ada yang bentrok, serahkan ke penempatan otomatis
+    const seen = new Set();
+    cast = cast.map((c) => {
+      if (c.slot && seen.has(c.slot)) return { ...c, slot: undefined };
+      if (c.slot) seen.add(c.slot);
+      return c;
+    });
+    if (cast.some((c) => !c.slot)) cast = cast.map((c) => ({ ...c, slot: undefined }));
+    // penjahat selalu terlihat mengancam bila emosinya netral
+    cast.forEach((c) => usedRoles.add(c.role));
+
+    let speaker = String(s.speaker || '').trim();
+    if (speaker !== 'narator' && !cast.some((c) => c.role === speaker)) speaker = cast[0].role;
+
+    const phonetic = s.phonetic.trim();
+    const subtitle = String(s.subtitle || phonetic).trim();
+    let highlight = String(s.highlight || '').trim();
+    if (highlight && !subtitle.toLowerCase().includes(highlight.toLowerCase())) highlight = '';
+
+    let prop = VALID_PROPS.includes(s.prop) ? s.prop : null;
+    if (!prop && !isFirst && !isLast) {
+      const byText = matchPropByText(`${phonetic} ${subtitle}`, prevProp);
+      if (byText && byText !== prevProp) prop = byText;
+    }
+    if (prop && prop === prevProp) prop = null;
+    prevProp = prop || prevProp;
+
+    let ui = null;
+    if (!isFirst && !isLast && s.ui && VALID_UI_TYPES.includes(s.ui.type)) {
+      const items = Array.isArray(s.ui.items) ? s.ui.items.map((x) => String(x).trim()).filter(Boolean).slice(0, 6) : [];
+      if (items.length) ui = { type: s.ui.type, title: String(s.ui.title || '').slice(0, 40), items };
+    }
+
+    let shot = STORY_SHOTS.includes(s.shot) ? s.shot : 'standard';
+    if (ui && shot === 'close_up') shot = 'standard';
+
+    return {
+      action: isFirst ? 'intro_hook' : isLast ? 'outro_cta' : 'explain',
+      stage: 'presenter_stage',
+      shot,
+      set,
+      speaker,
+      cast,
+      prop,
+      timeBadge: String(s.timeBadge || '').slice(0, 30),
+      phonetic,
+      subtitle,
+      highlight,
+      emotion: VOICE_MOODS.includes(String(s.emosi || '').toLowerCase().trim()) ? String(s.emosi).toLowerCase().trim() : '',
+      ui,
+    };
+  });
+  if (usedSets.size < 2) console.warn('   ⚠️ Cerita hanya memakai 1 lokasi.');
+
+  let title = String(parsed.youtubeTitle || `${topicPick.topic} #Shorts`).trim();
+  if (!/#shorts/i.test(title) && title.length <= 92) title = `${title} #Shorts`;
+  title = title.slice(0, 100);
+
+  const bizIdea = String(parsed.bizIdea || '').trim().slice(0, 160);
+  const seriesName = String(parsed.seriesName || '').trim().slice(0, 60);
+  let ytDescription = String(parsed.ytDescription || '').trim();
+  if (bizIdea && !/ide bisnis/i.test(ytDescription)) ytDescription = `${ytDescription}\n\n💡 IDE BISNIS: ${bizIdea}`.trim();
+  if (!/fiksi/i.test(ytDescription)) ytDescription = `${ytDescription}\n\nCerita ini fiksi untuk edukasi. Visual dibuat dengan animasi 3D & suara AI.`.trim();
+  if (!/infinite it/i.test(ytDescription)) ytDescription = `${ytDescription}\n\nFollow INFINITE IT untuk cerita & edukasi teknologi setiap hari!`.trim();
+  if (!/#shorts/i.test(ytDescription)) ytDescription = `${ytDescription}\n\n#Shorts #InfiniteIT #EdukasiTeknologi`.trim();
+
+  const rawTags = Array.isArray(parsed.ytTags) ? parsed.ytTags : [];
+  const ytTags = fitTagsLimit([...rawTags, 'infinite it', 'ide bisnis', 'edukasi teknologi', 'shorts teknologi'], 450);
+
+  return {
+    topicBadge: String(parsed.topicBadge || topicPick.category).toUpperCase().slice(0, 28),
+    youtubeTitle: title,
+    ytDescription,
+    ytTags,
+    firstComment: String(parsed.firstComment || '').trim(),
+    hookText: String(parsed.hookText || '').toUpperCase().slice(0, 36),
+    place: 'modern_studio',
+    outroTitle: String(parsed.outroTitle || 'Ide Bisnis Kamu Apa? Tulis di Komentar!').slice(0, 60),
+    outroDesc: String(parsed.outroDesc || 'Follow INFINITE IT untuk cerita & edukasi teknologi.').slice(0, 140),
+    scenes,
+    bizIdea,
+    seriesName,
+    actionSeq: `story:${scenes.length}`,
+    stageSeq: [...usedSets].join('>'),
+    usedRoles: [...usedRoles],
+  };
+}
+
 const hookKey = (t) =>
   String(t || '')
     .toLowerCase()
@@ -1057,8 +1298,10 @@ async function generateScriptAndStoryboard() {
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
       const sceneCount = 6 + Math.floor(Math.random() * 2);
-      const plan = buildPlan(sceneCount, history);
-      const prompt = buildPrompt({ topicPick, arc, hookStyle, recentHooks: recentHooks.concat(rejectedHooks), plan, existingTitles });
+      const plan = STORY_MODE ? [] : buildPlan(sceneCount, history);
+      const prompt = STORY_MODE
+        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean) })
+        : buildPrompt({ topicPick, arc, hookStyle, recentHooks: recentHooks.concat(rejectedHooks), plan, existingTitles });
 
       const data = await callGeminiWithFailover(TEXT_MODELS, {
         contents: [{ parts: [{ text: prompt }] }],
@@ -1071,7 +1314,7 @@ async function generateScriptAndStoryboard() {
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) throw new Error('Respons naskah Gemini kosong.');
 
-      const story = sanitizeStory(extractJson(rawText), plan, topicPick);
+      const story = STORY_MODE ? sanitizeCinematic(extractJson(rawText), topicPick) : sanitizeStory(extractJson(rawText), plan, topicPick);
 
       if (existingTitles.length) {
         const ns = topicStems(`${story.youtubeTitle} ${story.scenes.slice(0, 2).map((x) => x.subtitle).join(' ')}`);
@@ -1099,6 +1342,8 @@ async function generateScriptAndStoryboard() {
         hook: story.scenes[0].subtitle,
         actionSeq: story.actionSeq,
         stageSeq: story.stageSeq,
+        series: story.seriesName || '',
+        bizIdea: story.bizIdea || '',
       };
       return story;
     } catch (err) {
@@ -1165,18 +1410,8 @@ function decodeInlineAudio(inlineData) {
 function buildTtsText(text, emotion) {
   if (!TTS_EXPRESSIVE) return text;
   const emo = EMOTION_STYLE[emotion];
-  const cleanStyle = TTS_STYLE
-    .replace(/^say\s+in\s+(an?\s+)?/i, '')
-    .replace(/[:#]/g, ',')
-    .trim();
-  return [
-    '# AUDIO PROFILE: Kreator Teknologi Indonesia',
-    "## DIRECTOR'S NOTES",
-    `Style: ${cleanStyle}${emo ? `, ${emo}` : ''}. Natural, punchy Indonesian short-form narration.`,
-    '',
-    '### TRANSCRIPT',
-    text,
-  ].join('\n');
+  const style = TTS_STYLE.replace(/:/g, ',');
+  return `${style}${emo ? `, ${emo}` : ''}: ${text}`;
 }
 
 function normalizePcm(pcm, targetRms = 0.14, peakLimit = 0.92) {
@@ -1279,20 +1514,15 @@ async function requestTts(text) {
 }
 
 async function requestTtsStyled(text, emotion) {
-  const plain = String(text || '').trim();
+  const plain = String(text || '');
   if (!TTS_EXPRESSIVE) return requestTts(plain);
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
   try {
     const r = await requestTts(buildTtsText(plain, emotion));
     const dur = r.pcm.length / 2 / r.sampleRate;
-    const wps = Math.max(2.0, loadWps());
-    const expected = words / wps;
-    // Prompt yang bocor menambah ~2.5-4.5 detik ekstra; batas ketat ini langsung menangkapnya
-    const maxCleanDur = Math.max(expected * 1.28 + 0.9, words * 0.56 + 0.8);
-    if (dur > maxCleanDur) {
-      console.warn(
-        `ℹ️ Instruksi gaya suara terdeteksi bocor (${dur.toFixed(1)}s > batas ${maxCleanDur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`
-      );
+    const expected = words / loadWps();
+    if (dur / words > 0.8 || (words >= 8 && dur > expected * 1.4 + 1.2)) {
+      console.warn(`ℹ️ Instruksi gaya suara kemungkinan ikut terbaca (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`);
       return await requestTts(plain);
     }
     return r;
@@ -1628,6 +1858,9 @@ function renderRemotionVideo(propsFullPath, outputMp4Path) {
       `--gl=${process.env.REMOTION_GL || (process.platform === 'linux' ? 'swangle' : 'angle')}`,
       `--concurrency=${Number(process.env.REMOTION_CONCURRENCY) || (process.platform === 'linux' ? Math.max(2, Math.min(4, require('os').cpus().length)) : 2)}`,
     ];
+    // Skala render: di Linux/GitHub Actions default 0.75 (810x1440) agar render jauh lebih cepat; di Windows 1.0 (1080x1920). Ubah dengan RENDER_SCALE.
+    const scale = Number(process.env.RENDER_SCALE) || (process.platform === 'linux' ? 0.75 : 1);
+    if (scale > 0 && scale < 1) args.push(`--scale=${scale}`);
 
     const child = spawn('npx', args, {
       cwd: __dirname,
@@ -1939,7 +2172,8 @@ async function runSingleCycle(mode = 'full') {
     const story = await generateScriptAndStoryboard();
     console.log(`   Judul  : ${story.youtubeTitle}`);
     console.log(`   Lokasi : ${story.place} | Adegan: ${story.scenes.length}`);
-    console.log(`   Properti: ${story.scenes.map((s) => s.prop).join(' -> ')}`);
+    console.log(`   Properti: ${story.scenes.map((s) => s.prop || '-').join(' -> ')}`);
+    if (story.bizIdea) console.log(`   Ide bisnis: ${story.bizIdea} | Seri: ${story.seriesName || '-'}`);
 
     console.log(`🎙️ [2/4] Merekam voiceover dengan suara "${TTS_VOICE}"...`);
     const { voiceDurationSec, timedScenes, mouth } = await generateVoiceoverPuck(story.scenes, wavFullPath);
@@ -2093,7 +2327,20 @@ if (require.main === module) {
     console.error('⚠️ Unhandled rejection:', reason);
   });
   const cliArgs = process.argv.slice(2);
-  if (cliArgs.includes('--comments') || cliArgs.includes('--comment')) {
+  if (cliArgs.includes('--check-queue')) {
+    // Dipakai GitHub Actions: kalau antrian penuh, langkah berat (apt, render) dilewati supaya run selesai ~1 menit
+    queueIsFull()
+      .then((full) => {
+        console.log(full ? 'Antrian penuh, produksi dilewati.' : 'Antrian belum penuh, lanjut produksi.');
+        if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `full=${full ? 'true' : 'false'}\n`);
+        process.exit(0);
+      })
+      .catch((err) => {
+        console.warn('Cek antrian gagal, lanjut produksi:', err.message);
+        if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'full=false\n');
+        process.exit(0);
+      });
+  } else if (cliArgs.includes('--comments') || cliArgs.includes('--comment')) {
     runCommentCli(cliArgs)
       .then(() => process.exit(0))
       .catch((err) => {

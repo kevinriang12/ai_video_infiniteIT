@@ -484,5 +484,19 @@
     "series": "Trik Kilat Kantor Dimas",
     "bizIdea": "Jasa asisten virtual perapian data dan dokumen toko online",
     "createdAt": "2026-12-19T05:08:24.044Z"
+  },
+  {
+    "title": "Jangan Cas HP Sampai 100%! Ini Alasannya 🔋⚠️ #BateraiHP #TipsGadget #Shorts",
+    "topic": "kenapa baterai HP cepat rusak kalau selalu dicas sampai 100 persen",
+    "category": "FAKTA HARDWARE",
+    "place": "modern_studio",
+    "arcId": "sebelum",
+    "hookId": "cerita",
+    "hook": "Bagas panik setengah mati saat baterai HP-nya mendadak mati tepat saat dapat orderan melimpah!",
+    "actionSeq": "story:10",
+    "stageSeq": "jalan>kamar>studio>kafe",
+    "series": "Prahara Baterai Bagas",
+    "bizIdea": "Jasa perawatan & optimalisasi kesehatan baterai gadget untuk driver ojek online dan UMKM",
+    "createdAt": "2026-12-19T12:51:35.316Z"
   }
 ]

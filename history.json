@@ -470,5 +470,19 @@
     "actionSeq": "intro_hook>typing_work>delete_trash>typing_work>delete_trash>hidden_data>outro_cta",
     "stageSeq": "smartphone_giant>cafe_table>hacker_desk>holo_console>smartphone_giant>presenter_stage>smartphone_giant",
     "createdAt": "2026-12-18T12:22:45.246Z"
+  },
+  {
+    "title": "Gara-Gara Shortcut Sakti Ini, Dimas Lolos Dari Pecat! ⌨️⚡ #Shorts #InfiniteIT",
+    "topic": "shortcut keyboard yang menghemat berjam-jam",
+    "category": "TIPS & TRIK",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "bayangkan",
+    "hook": "Dimas terancam dipecat malam ini jika gagal merapikan ribuan baris laporan kantor sebelum jam lima!",
+    "actionSeq": "story:10",
+    "stageSeq": "kantor>studio>kafe",
+    "series": "Trik Kilat Kantor Dimas",
+    "bizIdea": "Jasa asisten virtual perapian data dan dokumen toko online",
+    "createdAt": "2026-12-19T05:08:24.044Z"
   }
 ]

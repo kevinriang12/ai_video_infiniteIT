@@ -19,11 +19,12 @@ env:
   TZ: Asia/Makassar        # WAJIB: jam tayang (12.00 / 19.00) dihitung dalam WITA, bukan UTC
   RUN_ONCE: 'true'
   FORCE_COLOR: '0'
+  RENDER_SCALE: '0.75'      # render 810x1440 (lebih cepat); hapus baris ini untuk 1080x1920
 
 jobs:
   produce:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
@@ -34,11 +35,6 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y libasound2
 
       - name: Install NPM packages
         run: npm ci
@@ -56,7 +52,18 @@ jobs:
           printf '%s' "$YOUTUBE_TOKEN_JSON" > youtube-token.json
           test -s .env && test -s credentials.json && test -s youtube-token.json || (echo "Secret belum lengkap" && exit 1)
 
+      - name: Cek antrian (lewati langkah berat bila sudah penuh)
+        id: q
+        run: node auto-pilot.cjs --check-queue
+
+      - name: Install Linux dependencies
+        if: steps.q.outputs.full != 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y libasound2
+
       - name: Run auto-pilot (sekali jalan)
+        if: steps.q.outputs.full != 'true'
         run: node auto-pilot.cjs --once
 
       - name: Save state (riwayat, komentar tertunda, kecepatan suara)

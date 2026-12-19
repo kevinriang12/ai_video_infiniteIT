@@ -258,6 +258,11 @@ const POSES = {
   present: { l: [-0.35, -0.9, -0.3, 0], r: [-0.35, 0.9, -0.3, 0], head: [0, 0, 0], expr: 'talk' },
   shocked_alert: { l: [-0.95, 0.28, -0.82, 0], r: [-0.95, -0.28, -0.82, 0], head: [-0.05, 0, 0], expr: 'shock' },
   thumbs_up: { l: [0.0, -0.62, -0.2, 1.5], r: [-0.72, 0.3, -1.35, 0], head: [0, -0.12, 0.06], expr: 'proud', rThumb: true },
+  wave: { l: [-0.18, 0.14, -0.32, 0], r: [-2.5, -0.5, -0.55, 0], head: [0, -0.1, 0.05], expr: 'happy' },
+  sad: { l: [0.05, 0.1, -0.1, 0], r: [0.05, -0.1, -0.1, 0], head: [0.38, 0, 0], expr: 'sad' },
+  angry: { l: [-0.8, 0.2, -1.55, 0], r: [-0.8, -0.2, -1.55, 0], head: [0.1, 0, 0], expr: 'angry' },
+  panic: { l: [-2.4, 0.7, -0.9, 0], r: [-2.4, -0.7, -0.9, 0], head: [-0.1, 0, 0], expr: 'scared' },
+  hands_hips: { l: [-0.2, 0.75, -0.2, 0.0], r: [-0.2, -0.75, -0.2, 0.0], head: [0, 0, 0], expr: 'proud' },
 };
 
 const HAIR_CLUMPS = [
@@ -279,6 +284,267 @@ const HAIR_CLUMPS = [
   [0.3, 0.42, -0.1, 0.2],
 ];
 
+// ---------------------------------------------------------------------------
+// KARAKTER PARAMETRIK: tampilan (look), ekspresi emosi, topi/rambut/aksesori
+// ---------------------------------------------------------------------------
+const DEFAULT_LOOK = {
+  skin: '#f0b48c', skinShade: '#e19f78', top: '#2a4a9c', topDark: '#1e3770', hair: '#0b0b10', pants: '#14213d',
+  hairStyle: 'curly', hat: null, hatColor: '#111827', glasses: false, shades: false, facial: null, hoodie: true,
+  dress: null, apron: null, tie: null, lanyard: null, stripe: null, collar: null, brow: null, headScale: 1, bodyScale: 1,
+};
+
+function shadeHex(hex, k) {
+  const h = String(hex || '#888888').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  const r = Math.max(0, Math.min(255, Math.round(((n >> 16) & 255) * k)));
+  const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 255) * k)));
+  const b = Math.max(0, Math.min(255, Math.round((n & 255) * k)));
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+
+// emosi (kata dari cerita) -> ekspresi wajah
+const EMO_EXPR = {
+  netral: 'talk', biasa: 'talk', senang: 'happy', gembira: 'happy', bangga: 'proud', kaget: 'shock', terkejut: 'shock',
+  takut: 'scared', panik: 'scared', marah: 'angry', kesal: 'angry', sedih: 'sad', nangis: 'sad', bingung: 'confused',
+  curiga: 'confused', khawatir: 'worried', cemas: 'worried', licik: 'evil', jahat: 'evil', cinta: 'happy', ide: 'happy',
+  semangat: 'happy', lega: 'happy', kaya: 'happy',
+};
+const EMO_EMOTE = {
+  kaget: 'alert', terkejut: 'alert', takut: 'sweat', panik: 'sweat', marah: 'anger', kesal: 'anger', sedih: 'sad',
+  nangis: 'sad', bingung: 'question', curiga: 'question', khawatir: 'sweat', cemas: 'sweat', cinta: 'heart', ide: 'idea',
+  senang: 'sparkle', gembira: 'sparkle', semangat: 'sparkle', kaya: 'coin', bangga: 'sparkle', lega: 'sparkle',
+};
+const BROWS = {
+  shock: { y: 0.17, a: -0.15 }, scared: { y: 0.19, a: -0.4 }, angry: { y: 0.095, a: 0.5 }, sad: { y: 0.135, a: -0.42 },
+  worried: { y: 0.15, a: -0.32 }, happy: { y: 0.16, a: 0.0 }, proud: { y: 0.15, a: 0.05 }, evil: { y: 0.1, a: 0.4 },
+};
+
+const HeadGear = ({ lk, hairBounce = 0, HAIRC, TOPD }) => {
+  const hs = lk.hairStyle;
+  const hat = lk.hat;
+  const hatC = lk.hatColor || '#111827';
+  const clump = (arr) =>
+    arr.map(([hx, hy, hz, hr], idx) => (
+      <mesh key={idx} position={[hx, hy, hz]} scale={[1, 0.95 + (idx % 3) * 0.04, 1]}>
+        <sphereGeometry args={[hr, 14, 14]} />
+        <meshStandardMaterial color={HAIRC} roughness={0.7} />
+      </mesh>
+    ));
+  const SHORT_IDX = [0, 1, 2, 3, 4, 7, 8, 9, 10];
+  const shortSet = SHORT_IDX.map((i) => HAIR_CLUMPS[i]);
+  const hasHairTop = hs !== 'bald' && hs !== 'tufts';
+  return (
+    <group>
+      <group position={[0, hairBounce, 0]}>
+        {hs === 'curly' && (
+          <>
+            {clump(HAIR_CLUMPS)}
+            {[-0.2, -0.07, 0.08, 0.21].map((fx, idx) => (
+              <mesh key={`f${idx}`} position={[fx, 0.3 - (idx % 2) * 0.02, 0.33 - Math.abs(fx) * 0.35]}>
+                <sphereGeometry args={[0.1 + (idx % 2) * 0.02, 12, 12]} />
+                <meshStandardMaterial color={HAIRC} roughness={0.7} />
+              </mesh>
+            ))}
+          </>
+        )}
+        {(hs === 'short' || hs === 'long' || hs === 'bun' || hs === 'pony') && (
+          <>
+            <mesh position={[0, 0.02, -0.03]} rotation={[-0.5, 0, 0]}>
+              <sphereGeometry args={[0.5, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.1, -0.1]} scale={[1.0, 0.95, 0.9]}>
+              <sphereGeometry args={[0.47, 20, 16]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.7} />
+            </mesh>
+            {[[-0.2, 0.46, 0.06], [0.0, 0.52, 0.02], [0.2, 0.46, 0.06], [-0.1, 0.5, -0.16], [0.13, 0.5, -0.14], [-0.34, 0.3, 0.0], [0.34, 0.3, 0.0]].map(([tx, ty, tz], idx) => (
+              <mesh key={`tt${idx}`} position={[tx, ty, tz]} scale={[1, 0.75, 1]} rotation={[0, 0, (idx - 3) * 0.12]}>
+                <sphereGeometry args={[0.12 + (idx % 2) * 0.02, 10, 10]} />
+                <meshStandardMaterial color={shadeHex(HAIRC, 1 + (idx % 3) * 0.12)} roughness={0.75} />
+              </mesh>
+            ))}
+            {[-1, 1].map((sd) => (
+              <mesh key={`sb${sd}`} position={[sd * 0.43, -0.04, 0.08]} scale={[0.5, 1.4, 0.8]}>
+                <sphereGeometry args={[0.07, 8, 8]} />
+                <meshStandardMaterial color={HAIRC} roughness={0.8} />
+              </mesh>
+            ))}
+            {[-0.2, -0.07, 0.08, 0.2].map((fx, idx) => (
+              <mesh key={`sf${idx}`} position={[fx, 0.3 - (idx % 2) * 0.015, 0.31 - Math.abs(fx) * 0.35]} scale={[1.1, 0.7, 0.8]}>
+                <sphereGeometry args={[0.1, 12, 12]} />
+                <meshStandardMaterial color={HAIRC} roughness={0.7} />
+              </mesh>
+            ))}
+          </>
+        )}
+        {hs === 'long' && (
+          <>
+            <mesh position={[0, -0.22, -0.28]} scale={[1.0, 1.55, 0.55]}>
+              <sphereGeometry args={[0.44, 18, 18]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.7} />
+            </mesh>
+            {[-1, 1].map((sd) => (
+              <mesh key={`ls${sd}`} position={[sd * 0.4, -0.15, -0.02]} scale={[0.45, 1.5, 0.7]}>
+                <sphereGeometry args={[0.2, 14, 14]} />
+                <meshStandardMaterial color={HAIRC} roughness={0.7} />
+              </mesh>
+            ))}
+          </>
+        )}
+        {hs === 'bun' && (
+          <>
+            <mesh position={[0, 0.56, -0.12]}>
+              <sphereGeometry args={[0.17, 14, 14]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.46, -0.1]} scale={[1.4, 0.4, 1.4]}>
+              <sphereGeometry args={[0.12, 12, 12]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.7} />
+            </mesh>
+          </>
+        )}
+        {hs === 'pony' && (
+          <>
+            <mesh position={[0, 0.02, -0.5]} scale={[0.7, 1.6, 0.7]}>
+              <sphereGeometry args={[0.15, 12, 12]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.34, -0.38]}>
+              <sphereGeometry args={[0.1, 10, 10]} />
+              <meshStandardMaterial color="#ef4444" />
+            </mesh>
+          </>
+        )}
+        {hs === 'tufts' &&
+          [-1, 1].map((sd) => (
+            <mesh key={`tf${sd}`} position={[sd * 0.4, 0.06, -0.1]} scale={[0.8, 1.2, 1]}>
+              <sphereGeometry args={[0.12, 12, 12]} />
+              <meshStandardMaterial color={HAIRC} roughness={0.8} />
+            </mesh>
+          ))}
+      </group>
+
+      {/* Topi / penutup kepala */}
+      {hat === 'cap' && (
+        <group position={[0, hairBounce * 0.5, 0]}>
+          <mesh position={[0, 0.17, -0.03]} rotation={[-0.2, 0, 0]}>
+            <sphereGeometry args={[0.49, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.45]} />
+            <meshStandardMaterial color={hatC} roughness={0.7} />
+          </mesh>
+          <mesh position={[0, 0.27, 0.46]} rotation={[0.15, 0, 0]} scale={[1, 0.12, 0.6]}>
+            <cylinderGeometry args={[0.3, 0.3, 0.3, 24]} />
+            <meshStandardMaterial color={hatC} roughness={0.6} />
+          </mesh>
+        </group>
+      )}
+      {hat === 'helmet' && (
+        <group>
+          <mesh position={[0, 0.14, -0.04]} rotation={[-0.25, 0, 0]}>
+            <sphereGeometry args={[0.52, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
+            <meshStandardMaterial color={hatC} roughness={0.3} metalness={0.2} />
+          </mesh>
+          <mesh position={[0, 0.3, 0.46]} scale={[1, 0.2, 0.4]}>
+            <cylinderGeometry args={[0.28, 0.28, 0.3, 20]} />
+            <meshStandardMaterial color="#0f172a" roughness={0.2} metalness={0.5} />
+          </mesh>
+        </group>
+      )}
+      {hat === 'hood' && (
+        <group>
+          <mesh position={[0, 0.0, -0.06]} rotation={[-0.5, 0, 0]}>
+            <sphereGeometry args={[0.53, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.6]} />
+            <meshStandardMaterial color={hatC} roughness={0.85} side={2} />
+          </mesh>
+          <mesh position={[0, -0.12, -0.22]} scale={[1.0, 1.0, 0.75]}>
+            <sphereGeometry args={[0.5, 22, 18]} />
+            <meshStandardMaterial color={hatC} roughness={0.85} />
+          </mesh>
+        </group>
+      )}
+      {hat === 'peci' && (
+        <group position={[0, 0.0, 0]}>
+          <mesh position={[0, 0.43, -0.02]} rotation={[-0.12, 0, 0]}>
+            <cylinderGeometry args={[0.27, 0.32, 0.2, 22]} />
+            <meshStandardMaterial color="#111111" roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.34, 0.0]} rotation={[-0.12, 0, 0]}>
+            <cylinderGeometry args={[0.325, 0.33, 0.035, 22]} />
+            <meshStandardMaterial color="#ca8a04" metalness={0.5} />
+          </mesh>
+        </group>
+      )}
+      {hat === 'hijab' && (
+        <group>
+          <mesh position={[0, 0.02, -0.12]} scale={[1.0, 1.05, 1.0]}>
+            <sphereGeometry args={[0.52, 26, 22]} />
+            <meshStandardMaterial color={hatC} roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.0, 0.3]}>
+            <torusGeometry args={[0.37, 0.07, 12, 32]} />
+            <meshStandardMaterial color={shadeHex(hatC, 0.85)} roughness={0.8} />
+          </mesh>
+          <mesh position={[0, -0.4, -0.02]} scale={[1.0, 0.7, 0.95]}>
+            <sphereGeometry args={[0.36, 18, 14]} />
+            <meshStandardMaterial color={hatC} roughness={0.8} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Aksesori wajah */}
+      {lk.glasses && (
+        <group position={[0, 0.04, 0.455]}>
+          {[-1, 1].map((sd) => (
+            <mesh key={`gl${sd}`} position={[sd * 0.16, 0, 0]}>
+              <torusGeometry args={[0.105, 0.014, 8, 24]} />
+              <meshStandardMaterial color="#111827" metalness={0.4} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.01, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <capsuleGeometry args={[0.01, 0.1, 4, 6]} />
+            <meshStandardMaterial color="#111827" />
+          </mesh>
+        </group>
+      )}
+      {lk.shades && (
+        <group position={[0, 0.04, 0.455]}>
+          {[-1, 1].map((sd) => (
+            <group key={`sh${sd}`} position={[sd * 0.16, 0, 0]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.8]}>
+                <cylinderGeometry args={[0.115, 0.115, 0.03, 20]} />
+                <meshStandardMaterial color="#020617" metalness={0.6} roughness={0.2} />
+              </mesh>
+              <mesh position={[0.03, 0.03, 0.02]}>
+                <sphereGeometry args={[0.014, 8, 8]} />
+                <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1} />
+              </mesh>
+            </group>
+          ))}
+          <mesh position={[0, 0.01, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <capsuleGeometry args={[0.012, 0.1, 4, 6]} />
+            <meshStandardMaterial color="#020617" />
+          </mesh>
+        </group>
+      )}
+      {lk.facial === 'mustache' && (
+        <group position={[0, -0.115, 0.435]}>
+          {[-1, 1].map((sd) => (
+            <mesh key={`mu${sd}`} position={[sd * 0.055, 0, 0]} rotation={[0, 0, Math.PI / 2 + sd * 0.25]}>
+              <capsuleGeometry args={[0.022, 0.08, 4, 8]} />
+              <meshStandardMaterial color={HAIRC} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {lk.facial === 'beard' && (
+        <mesh position={[0, -0.3, 0.18]} scale={[0.95, 0.55, 0.75]}>
+          <sphereGeometry args={[0.32, 18, 18]} />
+          <meshStandardMaterial color={HAIRC} roughness={0.85} />
+        </mesh>
+      )}
+    </group>
+  );
+};
+
 const MascotCharacter = ({
   position = [0, 0, 0],
   rotationY = 0,
@@ -294,17 +560,27 @@ const MascotCharacter = ({
   eyeScaleY = 1,
   frame = 0,
   accentColor = '#38bdf8',
+  look = null,
+  emotion = null,
+  bodyScale = 1,
 }) => {
+  const lk = look ? { ...DEFAULT_LOOK, ...look } : DEFAULT_LOOK;
+  const SK = lk.skin;
+  const SKS = lk.skinShade || shadeHex(lk.skin, 0.88);
+  const TOP = lk.top;
+  const TOPD = lk.topDark || shadeHex(lk.top, 0.72);
+  const HAIRC = lk.hair;
+  const PANTS = lk.pants;
   const PB = POSES[pose] || POSES.stand_explain;
   const PA = POSES[prevPose] || PB;
   const t = Math.min(1, Math.max(0, poseBlend));
   const mix = (a, b) => a + (b - a) * t;
   const mixArr = (a, b) => a.map((v, i) => mix(v, b[i]));
 
-  const isShocked = pose === 'shocked_alert';
+  const expr = EMO_EXPR[emotion] || PB.expr;
+  const isShocked = pose === 'shocked_alert' || expr === 'shock' || expr === 'scared';
   const isTyping = posture === 'sitting' && pose === 'sit_typing';
   const isHoldingPhone = pose === 'hold_phone';
-  const expr = PB.expr;
 
   const breatheY = Math.sin(frame / 12) * 0.012;
   const breatheScale = 1 + Math.sin(frame / 12) * 0.012;
@@ -322,6 +598,8 @@ const MascotCharacter = ({
   const idleL = isTyping ? 0 : Math.sin(frame / 21) * 0.04;
   const idleR = isTyping ? 0 : Math.sin(frame / 21 + 1.7) * 0.04;
   const gesture = pose === 'stand_explain' || pose === 'present' ? Math.sin(frame * 0.2) * 0.06 + emph * 0.22 : 0;
+  const waveR = pose === 'wave' ? Math.sin(frame * 0.5) * 0.5 : 0;
+  const shake = pose === 'panic' || pose === 'angry' ? Math.sin(frame * 1.7) * 0.05 : 0;
 
   const L = mixArr(PA.l, PB.l);
   const R = mixArr(PA.r, PB.r);
@@ -364,7 +642,7 @@ const MascotCharacter = ({
   const standLegCenterY = ankleTopY + standLegH / 2;
 
   return (
-    <group position={[position[0], position[1] + jumpY, position[2]]} rotation={[0, rotationY, 0]}>
+    <group position={[position[0], position[1] + jumpY + FLOOR_Y * (1 - bodyScale), position[2]]} rotation={[0, rotationY, 0]} scale={bodyScale}>
       {posture === 'sitting' && (
         <>
           <group>
@@ -411,15 +689,15 @@ const MascotCharacter = ({
             <group key={idx} position={[legX, 0, 0]}>
               <mesh position={[0, thighY, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[thighR, thighR, 0.40, 16]} />
-                <meshStandardMaterial color="#14213d" roughness={0.75} />
+                <meshStandardMaterial color={PANTS} roughness={0.75} />
               </mesh>
               <mesh position={[0, thighY, kneeZ]}>
                 <sphereGeometry args={[thighR, 16, 16]} />
-                <meshStandardMaterial color="#14213d" roughness={0.75} />
+                <meshStandardMaterial color={PANTS} roughness={0.75} />
               </mesh>
               <mesh position={[0, shinCenterY, kneeZ]}>
                 <cylinderGeometry args={[0.105, 0.092, shinHeight, 16]} />
-                <meshStandardMaterial color="#14213d" roughness={0.75} />
+                <meshStandardMaterial color={PANTS} roughness={0.75} />
               </mesh>
               <mesh position={[0, FLOOR_Y + shoeSoleH / 2, kneeZ + 0.06]}>
                 <boxGeometry args={[0.22, shoeSoleH, 0.34]} />
@@ -440,7 +718,7 @@ const MascotCharacter = ({
             <group key={idx} position={[legX, 0, 0]}>
               <mesh position={[0, standLegCenterY, 0]}>
                 <cylinderGeometry args={[0.125, 0.105, standLegH, 16]} />
-                <meshStandardMaterial color="#14213d" roughness={0.75} />
+                <meshStandardMaterial color={PANTS} roughness={0.75} />
               </mesh>
               <mesh position={[0, FLOOR_Y + shoeSoleH / 2, 0.06]}>
                 <boxGeometry args={[0.23, shoeSoleH, 0.36]} />
@@ -455,27 +733,42 @@ const MascotCharacter = ({
         </group>
       )}
 
+      {lk.dress && posture === 'standing' && (
+        <mesh position={[0, -1.02, 0]}>
+          <cylinderGeometry args={[0.43, 0.58, 0.62, 28]} />
+          <meshStandardMaterial color={lk.dress} roughness={0.8} />
+        </mesh>
+      )}
+
       <group position={[weightShift, torsoY, -0.02]} rotation={[0, 0, sway * 0.4]} scale={[stretch, squash * breatheScale, stretch]}>
         {/* Hoodie */}
         <mesh>
           <cylinderGeometry args={[0.35, 0.43, 0.84, 28]} />
-          <meshStandardMaterial color={HOODIE} roughness={0.8} />
+          <meshStandardMaterial color={TOP} roughness={0.8} />
         </mesh>
         <mesh position={[0, 0.0, 0.02]} scale={[1.02, 1, 1.02]}>
           <cylinderGeometry args={[0.352, 0.432, 0.06, 28]} />
-          <meshStandardMaterial color={HOODIE_DARK} roughness={0.8} />
+          <meshStandardMaterial color={TOPD} roughness={0.8} />
         </mesh>
-        {/* Tudung di belakang leher */}
+        {/* Tudung di belakang leher (hanya untuk hoodie) / kerah untuk kemeja */}
+        {!lk.hoodie && (
+          <mesh position={[0, 0.42, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.2, 0.045, 10, 24]} />
+            <meshStandardMaterial color={lk.collar || TOPD} roughness={0.8} />
+          </mesh>
+        )}
+        {lk.hoodie && (<>
         <mesh position={[0, 0.44, -0.12]} scale={[1.1, 0.7, 0.8]}>
           <sphereGeometry args={[0.27, 18, 18]} />
-          <meshStandardMaterial color={HOODIE_DARK} roughness={0.85} />
+          <meshStandardMaterial color={TOPD} roughness={0.85} />
         </mesh>
         <mesh position={[0, 0.43, 0.03]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.25, 0.07, 12, 26]} />
-          <meshStandardMaterial color={HOODIE_DARK} roughness={0.85} />
+          <meshStandardMaterial color={TOPD} roughness={0.85} />
         </mesh>
+        </>)}
         {/* Tali hoodie */}
-        {[-0.1, 0.1].map((tx, i) => (
+        {lk.hoodie && [-0.1, 0.1].map((tx, i) => (
           <group key={i}>
             <mesh position={[tx, 0.2, 0.355]}>
               <cylinderGeometry args={[0.014, 0.014, 0.34, 8]} />
@@ -488,62 +781,96 @@ const MascotCharacter = ({
           </group>
         ))}
         {/* Kantong kanguru */}
+        {lk.hoodie && (
         <mesh position={[0, -0.18, 0.4]} rotation={[-0.08, 0, 0]}>
           <boxGeometry args={[0.5, 0.2, 0.05]} />
-          <meshStandardMaterial color={HOODIE_DARK} roughness={0.85} />
+          <meshStandardMaterial color={TOPD} roughness={0.85} />
         </mesh>
+        )}
+        {lk.apron && (
+          <group>
+            <mesh position={[0, -0.08, 0.375]} rotation={[-0.05, 0, 0]}>
+              <boxGeometry args={[0.52, 0.62, 0.04]} />
+              <meshStandardMaterial color={lk.apron} roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0.3, 0.37]}>
+              <boxGeometry args={[0.2, 0.12, 0.03]} />
+              <meshStandardMaterial color={lk.apron} roughness={0.8} />
+            </mesh>
+          </group>
+        )}
+        {lk.tie && (
+          <group position={[0, 0.1, 0.4]}>
+            <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.09, 0.08, 0.04]} /><meshStandardMaterial color={lk.tie} /></mesh>
+            <mesh position={[0, 0, 0.005]} rotation={[0, 0, Math.PI / 4]} scale={[0.7, 1, 0.3]}>
+              <boxGeometry args={[0.14, 0.34, 0.04]} /><meshStandardMaterial color={lk.tie} />
+            </mesh>
+          </group>
+        )}
+        {lk.lanyard && (
+          <group position={[0, 0.02, 0.4]}>
+            <mesh position={[0, 0.22, 0]}><boxGeometry args={[0.03, 0.4, 0.02]} /><meshStandardMaterial color={lk.lanyard} /></mesh>
+            <mesh position={[0, -0.02, 0.01]}><boxGeometry args={[0.13, 0.17, 0.02]} /><meshStandardMaterial color="#ffffff" /></mesh>
+          </group>
+        )}
+        {lk.stripe && (
+          <mesh position={[0, 0.02, 0]} scale={[1.03, 1, 1.03]}>
+            <cylinderGeometry args={[0.37, 0.4, 0.1, 28]} />
+            <meshStandardMaterial color={lk.stripe} roughness={0.7} />
+          </mesh>
+        )}
 
         {/* Lengan kiri */}
-        <group position={[-0.4, 0.3, 0.06]} rotation={[lShX + typeL + idleL, 0.12, lShZ]}>
+        <group position={[-0.4, 0.3, 0.06]} rotation={[lShX + typeL + idleL, 0.12, lShZ + shake]}>
           <mesh position={[0, -0.17, 0]}>
             <capsuleGeometry args={[0.12, 0.22, 6, 14]} />
-            <meshStandardMaterial color={HOODIE} roughness={0.8} />
+            <meshStandardMaterial color={TOP} roughness={0.8} />
           </mesh>
           <group position={[0, -0.34, 0]} rotation={[lElX - typeL * 0.6, 0, lElZ - 0.08]}>
             <mesh position={[0, -0.15, 0]}>
               <capsuleGeometry args={[0.105, 0.18, 6, 14]} />
-              <meshStandardMaterial color={HOODIE} roughness={0.8} />
+              <meshStandardMaterial color={TOP} roughness={0.8} />
             </mesh>
             <mesh position={[0, -0.3, 0]} rotation={[Math.PI / 2, 0, 0]}>
               <torusGeometry args={[0.095, 0.03, 8, 16]} />
-              <meshStandardMaterial color={HOODIE_DARK} />
+              <meshStandardMaterial color={TOPD} />
             </mesh>
             <mesh position={[0, -0.4, 0]}>
               <sphereGeometry args={[0.115, 16, 16]} />
-              <meshStandardMaterial color={SKIN} roughness={0.5} />
+              <meshStandardMaterial color={SK} roughness={0.5} />
             </mesh>
             {PB.lFinger && (
               <mesh position={[0, -0.54, 0]}>
                 <capsuleGeometry args={[0.03, 0.12, 4, 8]} />
-                <meshStandardMaterial color={SKIN} roughness={0.5} />
+                <meshStandardMaterial color={SK} roughness={0.5} />
               </mesh>
             )}
           </group>
         </group>
 
         {/* Lengan kanan */}
-        <group position={[0.4, 0.3, 0.06]} rotation={[rShX + typeR + idleR, -0.12, rShZ + gesture]}>
+        <group position={[0.4, 0.3, 0.06]} rotation={[rShX + typeR + idleR, -0.12, rShZ + gesture + shake]}>
           <mesh position={[0, -0.17, 0]}>
             <capsuleGeometry args={[0.12, 0.22, 6, 14]} />
-            <meshStandardMaterial color={HOODIE} roughness={0.8} />
+            <meshStandardMaterial color={TOP} roughness={0.8} />
           </mesh>
-          <group position={[0, -0.34, 0]} rotation={[rElX - typeR * 0.6, 0, rElZ + 0.08]}>
+          <group position={[0, -0.34, 0]} rotation={[rElX - typeR * 0.6, 0, rElZ + 0.08 + waveR]}>
             <mesh position={[0, -0.15, 0]}>
               <capsuleGeometry args={[0.105, 0.18, 6, 14]} />
-              <meshStandardMaterial color={HOODIE} roughness={0.8} />
+              <meshStandardMaterial color={TOP} roughness={0.8} />
             </mesh>
             <mesh position={[0, -0.3, 0]} rotation={[Math.PI / 2, 0, 0]}>
               <torusGeometry args={[0.095, 0.03, 8, 16]} />
-              <meshStandardMaterial color={HOODIE_DARK} />
+              <meshStandardMaterial color={TOPD} />
             </mesh>
             <mesh position={[0, -0.4, 0]}>
               <sphereGeometry args={[0.115, 16, 16]} />
-              <meshStandardMaterial color={SKIN} roughness={0.5} />
+              <meshStandardMaterial color={SK} roughness={0.5} />
             </mesh>
             {PB.rThumb && (
               <mesh position={[0, -0.42, 0.13]} rotation={[0, 0, 0]}>
                 <capsuleGeometry args={[0.04, 0.1, 4, 8]} />
-                <meshStandardMaterial color={SKIN} roughness={0.5} />
+                <meshStandardMaterial color={SK} roughness={0.5} />
               </mesh>
             )}
 
@@ -563,16 +890,16 @@ const MascotCharacter = ({
         </group>
 
         {/* Kepala */}
-        <group position={[0, 0.88, 0.02]} rotation={headRot}>
+        <group position={[0, 0.88 + (lk.headScale - 1) * 0.2, 0.02]} rotation={headRot} scale={lk.headScale}>
           <mesh scale={[1.04, 0.97, 1]}>
             <sphereGeometry args={[0.46, 32, 32]} />
-            <meshStandardMaterial color={SKIN} roughness={0.55} />
+            <meshStandardMaterial color={SK} roughness={0.55} />
           </mesh>
           {/* Telinga */}
           {[-1, 1].map((sd) => (
             <mesh key={`ear${sd}`} position={[sd * 0.46, -0.02, 0]} scale={[0.5, 1, 0.8]}>
               <sphereGeometry args={[0.09, 12, 12]} />
-              <meshStandardMaterial color={SKIN_SHADE} roughness={0.6} />
+              <meshStandardMaterial color={SKS} roughness={0.6} />
             </mesh>
           ))}
           {/* Pipi merah */}
@@ -585,29 +912,30 @@ const MascotCharacter = ({
           {/* Hidung */}
           <mesh position={[0, -0.05, 0.45]}>
             <sphereGeometry args={[0.04, 10, 10]} />
-            <meshStandardMaterial color={SKIN_SHADE} />
+            <meshStandardMaterial color={SKS} />
           </mesh>
 
           {/* Mata */}
           {[-1, 1].map((sd) => {
-            const big = expr === 'shock' ? 1.22 : 1;
+            const big = expr === 'shock' || expr === 'scared' ? 1.22 : 1;
+            const lid = expr === 'sad' ? 0.78 : expr === 'angry' || expr === 'evil' ? 0.82 : expr === 'worried' ? 0.9 : 1;
             const lookUp = expr === 'confused' ? 0.03 : 0;
             const lookX = sd * 0.0 + Math.sin(frame / 41) * 0.008;
             return (
               <group key={`eye${sd}`} position={[sd * 0.16, 0.04, 0.4]}>
-                {expr === 'proud' && !(isTalking && talkWave > 0.5) ? (
+                {(expr === 'proud' || expr === 'happy') && !(isTalking && talkWave > 0.5) ? (
                   <mesh position={[0, -0.01, 0.02]} rotation={[0, 0, 0]}>
                     <torusGeometry args={[0.06, 0.016, 8, 14, Math.PI]} />
                     <meshStandardMaterial color="#1b1b22" />
                   </mesh>
                 ) : (
-                  <group scale={[big, eyeScaleY * big, 1]}>
+                  <group scale={[big, eyeScaleY * big * lid, 1]}>
                     <mesh scale={[1, 1.12, 0.55]}>
                       <sphereGeometry args={[0.085, 18, 18]} />
                       <meshStandardMaterial color="#ffffff" roughness={0.3} />
                     </mesh>
                     <mesh position={[lookX, lookUp, 0.04]} scale={[1, 1, 0.5]}>
-                      <sphereGeometry args={[expr === 'shock' ? 0.032 : 0.05, 14, 14]} />
+                      <sphereGeometry args={[expr === 'shock' || expr === 'scared' ? 0.03 : expr === 'angry' ? 0.045 : 0.05, 14, 14]} />
                       <meshStandardMaterial color="#0b0b10" />
                     </mesh>
                     <mesh position={[lookX + 0.016, lookUp + 0.018, 0.062]}>
@@ -616,14 +944,19 @@ const MascotCharacter = ({
                     </mesh>
                   </group>
                 )}
-                {/* Alis tebal */}
-                <mesh
-                  position={[0, expr === 'shock' ? 0.17 : 0.13 + (isTalking ? talkWave * 0.012 + emph * 0.05 : 0) + (expr === 'confused' && sd === -1 ? 0.04 : 0), 0.04]}
-                  rotation={[0, 0, Math.PI / 2 + (expr === 'shock' ? sd * 0.18 : expr === 'confused' ? (sd === -1 ? 0.3 : -0.25) : sd * 0.08)]}
-                >
-                  <capsuleGeometry args={[0.018, 0.1, 4, 8]} />
-                  <meshStandardMaterial color="#14141a" />
-                </mesh>
+                {/* Alis tebal (bentuknya mengikuti emosi) */}
+                {(() => {
+                  const bw = BROWS[expr] || null;
+                  const by = bw ? bw.y : 0.13 + (expr === 'confused' && sd === -1 ? 0.04 : 0);
+                  const ba = bw ? sd * bw.a : expr === 'confused' ? (sd === -1 ? 0.3 : -0.25) : sd * 0.08;
+                  const talkLift = isTalking ? talkWave * 0.012 + emph * 0.05 : 0;
+                  return (
+                    <mesh position={[0, by + talkLift, 0.04]} rotation={[0, 0, Math.PI / 2 + ba]}>
+                      <capsuleGeometry args={[0.018, 0.1, 4, 8]} />
+                      <meshStandardMaterial color={lk.brow || '#14141a'} />
+                    </mesh>
+                  );
+                })()}
               </group>
             );
           })}
@@ -681,7 +1014,45 @@ const MascotCharacter = ({
                 </group>
               );
             }
-            if (expr === 'proud') {
+            if (expr === 'angry') {
+              return (
+                <group position={[0, -0.23, 0.42]}>
+                  <mesh scale={[1.25, 0.5, 0.4]}>
+                    <sphereGeometry args={[0.07, 14, 14]} />
+                    <meshStandardMaterial color="#7f1d1d" />
+                  </mesh>
+                  <mesh position={[0, 0.012, 0.02]} scale={[1.1, 0.22, 0.3]}>
+                    <sphereGeometry args={[0.07, 12, 12]} />
+                    <meshStandardMaterial color="#ffffff" />
+                  </mesh>
+                </group>
+              );
+            }
+            if (expr === 'sad' || expr === 'worried') {
+              return (
+                <mesh position={[expr === 'worried' ? 0.015 : 0, -0.25, 0.42]} rotation={[0, 0, expr === 'worried' ? 0.18 : 0]}>
+                  <torusGeometry args={[expr === 'worried' ? 0.045 : 0.06, 0.016, 8, 16, Math.PI]} />
+                  <meshStandardMaterial color="#7f1d1d" />
+                </mesh>
+              );
+            }
+            if (expr === 'scared') {
+              return (
+                <mesh position={[0, -0.22, 0.41]} scale={[1.0 + Math.sin(frame * 0.9) * 0.12, 0.8 + Math.abs(Math.sin(frame * 0.6)) * 0.35, 0.45]}>
+                  <sphereGeometry args={[0.07, 16, 16]} />
+                  <meshStandardMaterial color="#7f1d1d" />
+                </mesh>
+              );
+            }
+            if (expr === 'evil') {
+              return (
+                <mesh position={[0.03, -0.16, 0.42]} rotation={[0, 0, Math.PI + 0.28]}>
+                  <torusGeometry args={[0.075, 0.017, 8, 18, Math.PI]} />
+                  <meshStandardMaterial color="#7f1d1d" />
+                </mesh>
+              );
+            }
+            if (expr === 'proud' || expr === 'happy') {
               return (
                 <group position={[0, -0.2, 0.41]}>
                   <mesh scale={[1.3, 0.62, 0.4]}>
@@ -712,34 +1083,28 @@ const MascotCharacter = ({
           })()}
 
           {/* Tetes keringat saat kaget */}
-          {expr === 'shock' && (
+          {(expr === 'shock' || expr === 'scared' || expr === 'worried') && (
             <mesh position={[0.34, 0.2 - ((frame % 24) / 24) * 0.12, 0.3]} scale={[0.7, 1.2, 0.7]}>
               <sphereGeometry args={[0.035, 10, 10]} />
               <meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={0.5} />
             </mesh>
           )}
+          {expr === 'sad' && [-1, 1].map((sd) => (
+            <mesh key={`tear${sd}`} position={[sd * 0.17, -0.06 - ((frame + (sd > 0 ? 9 : 0)) % 28) / 28 * 0.2, 0.42]} scale={[0.7, 1.3, 0.7]}>
+              <sphereGeometry args={[0.03, 10, 10]} />
+              <meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={0.5} />
+            </mesh>
+          ))}
 
-          {/* Rambut keriting */}
-          <group position={[0, hairBounce, 0]}>
-            {HAIR_CLUMPS.map(([hx, hy, hz, hr], idx) => (
-              <mesh key={idx} position={[hx, hy, hz]} scale={[1, 0.95 + (idx % 3) * 0.04, 1]}>
-                <sphereGeometry args={[hr, 14, 14]} />
-                <meshStandardMaterial color={HAIR} roughness={0.7} />
-              </mesh>
-            ))}
-            {/* Poni keriting di dahi */}
-            {[-0.2, -0.07, 0.08, 0.21].map((fx, idx) => (
-              <mesh key={`f${idx}`} position={[fx, 0.3 - (idx % 2) * 0.02, 0.33 - Math.abs(fx) * 0.35]}>
-                <sphereGeometry args={[0.1 + (idx % 2) * 0.02, 12, 12]} />
-                <meshStandardMaterial color={HAIR} roughness={0.7} />
-              </mesh>
-            ))}
-          </group>
+
+          {/* Rambut, topi, aksesori (bergantung pada karakter) */}
+          <HeadGear lk={lk} hairBounce={hairBounce} HAIRC={HAIRC} TOPD={TOPD} />
         </group>
       </group>
     </group>
   );
 };
+
 
 // ---------------------------------------------------------------------------
 // 26 PROPERTI 3D BERAGAM PER ADEGAN
@@ -1847,6 +2212,704 @@ function resolveStageSetup(stageMode, action, isOutro) {
   return resolveStageSetup('presenter_stage', action, isOutro);
 }
 
+// ===========================================================================
+// MODE CERITA: BANYAK KARAKTER + BANYAK LOKASI + EMOTE
+// ===========================================================================
+const CAST_LOOKS = {
+  host: { ...DEFAULT_LOOK },
+  ibu: { skin: '#e8b08a', top: '#ec4899', dress: '#db2777', hairStyle: 'bun', hair: '#1f1410', hoodie: false, pants: '#7c2d12' },
+  ibu_hijab: { skin: '#eeb892', top: '#a78bfa', dress: '#7c3aed', hairStyle: 'short', hat: 'hijab', hatColor: '#6d28d9', hoodie: false },
+  bapak: { skin: '#d9a074', top: '#64748b', hairStyle: 'short', hair: '#111111', facial: 'mustache', hoodie: false, pants: '#1e293b' },
+  kakek: { skin: '#e0b08a', top: '#92400e', hairStyle: 'tufts', hair: '#e5e7eb', glasses: true, hat: 'peci', facial: 'beard', hoodie: false, pants: '#3f3f46' },
+  nenek: { skin: '#e5b793', top: '#16a34a', dress: '#15803d', hairStyle: 'bun', hair: '#e5e7eb', glasses: true, hoodie: false },
+  anak: { skin: '#f2b78f', top: '#facc15', hairStyle: 'short', hair: '#1f1410', hoodie: false, pants: '#2563eb', headScale: 1.28, bodyScale: 0.74 },
+  remaja_cewek: { skin: '#f0b48c', top: '#14b8a6', hairStyle: 'long', hair: '#3b1d0e', hoodie: true, pants: '#1e3a8a' },
+  remaja_cowok: { skin: '#e8a97e', top: '#f97316', hairStyle: 'short', hair: '#0b0b10', hat: 'cap', hatColor: '#ef4444', hoodie: true, pants: '#1f2937' },
+  bos: { skin: '#e0b08a', top: '#111827', tie: '#dc2626', collar: '#f8fafc', hairStyle: 'short', hair: '#222222', glasses: true, hoodie: false, pants: '#111827', bodyScale: 1.05 },
+  karyawan: { skin: '#d9a074', top: '#e5e7eb', tie: '#2563eb', lanyard: '#f59e0b', collar: '#ffffff', hairStyle: 'short', hair: '#0b0b10', hoodie: false, pants: '#334155' },
+  pedagang: { skin: '#cf9a6c', top: '#fef3c7', apron: '#dc2626', hat: 'cap', hatColor: '#16a34a', hairStyle: 'short', facial: 'mustache', hair: '#111111', hoodie: false, pants: '#374151' },
+  kurir: { skin: '#d9a074', top: '#f97316', stripe: '#f8fafc', hat: 'helmet', hatColor: '#f97316', hairStyle: 'short', hoodie: false, pants: '#1f2937' },
+  hacker: { skin: '#c9a98e', top: '#111827', topDark: '#030712', hat: 'hood', hatColor: '#0f172a', shades: true, hairStyle: 'bald', hoodie: true, pants: '#0f172a', brow: '#020617' },
+  penipu: { skin: '#cf9a6c', top: '#1f2937', hat: 'cap', hatColor: '#1f2937', shades: true, facial: 'mustache', hairStyle: 'short', hair: '#0b0b10', hoodie: false, pants: '#111827', tie: '#facc15', collar: '#e5e7eb' },
+  polisi: { skin: '#d9a074', top: '#1e3a8a', hat: 'cap', hatColor: '#1e3a8a', stripe: '#facc15', facial: 'mustache', hairStyle: 'short', hair: '#111111', hoodie: false, pants: '#172554' },
+  cs: { skin: '#f0b48c', top: '#0ea5e9', collar: '#f8fafc', lanyard: '#0369a1', hairStyle: 'long', hair: '#1f1410', hoodie: false, pants: '#0f172a' },
+};
+const CAST_ROLE_IDS = Object.keys(CAST_LOOKS);
+const SLOT_X = { L: -0.85, CL: -0.46, C: 0, CR: 0.46, R: 0.85 };
+
+function normalizeCast(rawCast) {
+  const list = Array.isArray(rawCast) ? rawCast.slice(0, 4) : [];
+  const out = [];
+  const n = list.length;
+  const auto = n === 1 ? ['C'] : n === 2 ? ['CL', 'CR'] : n === 3 ? ['L', 'C', 'R'] : ['L', 'CL', 'CR', 'R'];
+  list.forEach((c, i) => {
+    const role = CAST_LOOKS[c?.role] ? c.role : 'host';
+    const slot = SLOT_X[c?.slot] !== undefined ? c.slot : auto[i] || 'C';
+    out.push({
+      role,
+      slot,
+      x: SLOT_X[slot] * (n >= 3 ? 0.97 : 1),
+      pose: POSES[c?.pose] ? c.pose : 'stand_explain',
+      emotion: c?.emotion ? String(c.emotion).toLowerCase() : null,
+      emote: c?.emote ? String(c.emote).toLowerCase() : null,
+    });
+  });
+  return out;
+}
+
+// ---- Emote melayang di atas kepala (tanda seru, tanda tanya, hati, bohlam, dst.) ----
+const Emote = ({ type, frame, age }) => {
+  const pop = Math.min(1, age / 7);
+  const s = (0.3 + 0.7 * pop) * (1 + Math.sin(age * 0.5) * 0.04 * (1 - pop) + 0.0);
+  const bob = Math.sin(frame / 7) * 0.05;
+  const mat = (c, ei = 0.7) => <meshStandardMaterial color={c} emissive={c} emissiveIntensity={ei} />;
+  let body = null;
+  if (type === 'alert') {
+    body = (
+      <>
+        <mesh position={[0, 0.12, 0]}><boxGeometry args={[0.13, 0.42, 0.08]} />{mat('#ef4444')}</mesh>
+        <mesh position={[0, -0.16, 0]}><sphereGeometry args={[0.075, 12, 12]} />{mat('#ef4444')}</mesh>
+      </>
+    );
+  } else if (type === 'question') {
+    body = (
+      <>
+        <mesh position={[0, 0.14, 0]} rotation={[0, 0, -0.5]}><torusGeometry args={[0.13, 0.04, 8, 20, Math.PI * 1.45]} />{mat('#38bdf8')}</mesh>
+        <mesh position={[0.02, -0.06, 0]}><boxGeometry args={[0.06, 0.09, 0.06]} />{mat('#38bdf8')}</mesh>
+        <mesh position={[0.02, -0.2, 0]}><sphereGeometry args={[0.05, 10, 10]} />{mat('#38bdf8')}</mesh>
+      </>
+    );
+  } else if (type === 'sweat') {
+    body = (
+      <>
+        {[[-0.18, 0.1, 0.09], [0.16, 0.0, 0.07]].map(([x, y, r], i) => (
+          <mesh key={i} position={[x, y - ((age + i * 10) % 24) * 0.006, 0]} scale={[0.75, 1.3, 0.75]}><sphereGeometry args={[r, 10, 10]} />{mat('#7dd3fc', 0.5)}</mesh>
+        ))}
+      </>
+    );
+  } else if (type === 'anger') {
+    const pulse = 1 + Math.sin(frame * 0.8) * 0.12;
+    body = (
+      <group scale={pulse}>
+        {[-1, 1].map((sd) => (
+          <group key={sd}>
+            <mesh position={[sd * 0.05, 0, 0]} rotation={[0, 0, 0.0]}><boxGeometry args={[0.05, 0.3, 0.05]} />{mat('#ef4444')}</mesh>
+          </group>
+        ))}
+        {[-1, 1].map((sd) => (
+          <mesh key={`h${sd}`} position={[0, sd * 0.05, 0]}><boxGeometry args={[0.3, 0.05, 0.05]} />{mat('#ef4444')}</mesh>
+        ))}
+      </group>
+    );
+  } else if (type === 'heart') {
+    body = (
+      <group scale={1 + Math.sin(frame * 0.4) * 0.1}>
+        {[-1, 1].map((sd) => (
+          <mesh key={sd} position={[sd * 0.085, 0.06, 0]}><sphereGeometry args={[0.1, 14, 14]} />{mat('#fb7185')}</mesh>
+        ))}
+        <mesh position={[0, -0.07, 0]} rotation={[0, 0, Math.PI]}><coneGeometry args={[0.19, 0.24, 14]} />{mat('#fb7185')}</mesh>
+      </group>
+    );
+  } else if (type === 'sparkle') {
+    body = (
+      <>
+        {[[-0.18, 0.0, 0.1], [0.14, 0.12, 0.13], [0.02, -0.14, 0.08]].map(([x, y, r], i) => (
+          <mesh key={i} position={[x, y, 0]} rotation={[0, frame * 0.08 + i, frame * 0.05]} scale={1 + Math.sin(frame * 0.3 + i * 2) * 0.25}>
+            <octahedronGeometry args={[r, 0]} />{mat('#fde047', 0.9)}
+          </mesh>
+        ))}
+      </>
+    );
+  } else if (type === 'idea') {
+    body = (
+      <>
+        <mesh position={[0, 0.04, 0]}><sphereGeometry args={[0.16, 16, 16]} />{mat('#fde047', 1.0)}</mesh>
+        <mesh position={[0, -0.14, 0]}><cylinderGeometry args={[0.07, 0.07, 0.1, 12]} /><meshStandardMaterial color="#94a3b8" metalness={0.5} /></mesh>
+        {[0, 1, 2, 3, 4].map((i) => {
+          const a = (-0.2 + i * 0.6) * 1.0 + 0.4;
+          return <mesh key={i} position={[Math.cos(a) * 0.27, 0.04 + Math.sin(a) * 0.27, 0]} rotation={[0, 0, a]}><boxGeometry args={[0.08, 0.025, 0.025]} />{mat('#fde047', 0.9)}</mesh>;
+        })}
+      </>
+    );
+  } else if (type === 'coin') {
+    body = (
+      <group rotation={[0, frame * 0.1, 0]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.17, 0.17, 0.05, 24]} />{mat('#facc15', 0.7)}</mesh>
+        <mesh position={[0, 0, 0.03]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.1, 0.012, 6, 18]} />{mat('#a16207', 0.2)}</mesh>
+      </group>
+    );
+  } else if (type === 'sad') {
+    body = (
+      <>
+        {[[-0.1, 0, 0.12], [0.06, 0.06, 0.15], [0.2, -0.01, 0.1]].map(([x, y, r], i) => (
+          <mesh key={i} position={[x, y, 0]}><sphereGeometry args={[r, 12, 12]} /><meshStandardMaterial color="#94a3b8" /></mesh>
+        ))}
+        {[-0.08, 0.08, 0.2].map((x, i) => (
+          <mesh key={`d${i}`} position={[x, -0.14 - ((age + i * 8) % 24) * 0.008, 0]} scale={[0.6, 1.4, 0.6]}><sphereGeometry args={[0.04, 8, 8]} />{mat('#38bdf8', 0.5)}</mesh>
+        ))}
+      </>
+    );
+  }
+  if (!body) return null;
+  return <group position={[0, bob, 0]} scale={s * 1.0}>{body}</group>;
+};
+
+const EMOTE_TYPES = ['alert', 'question', 'sweat', 'anger', 'heart', 'sparkle', 'idea', 'coin', 'sad'];
+
+// Meja kerja kecil di depan karakter yang duduk
+const SeatDesk = ({ x = 0, accent = '#38bdf8' }) => (
+  <group position={[x, 0, 0.78]}>
+    <PB p={[0, -0.58, 0]} s={[1.25, 0.08, 0.62]} c="#a16207" r={0.5} m={0.1} />
+    {[-0.55, 0.55].map((lx) => (
+      <PB key={lx} p={[lx, FLOOR_Y / 2 - 0.29, 0.2]} s={[0.07, -0.58 - FLOOR_Y - 0.04, 0.07]} c="#475569" />
+    ))}
+    <group position={[0.36, -0.54, 0.02]} rotation={[0, Math.PI - 0.5, 0]}>
+      <PB p={[0, 0.01, 0]} s={[0.5, 0.03, 0.36]} c="#cbd5e1" m={0.6} />
+      <group position={[0, 0.02, -0.17]} rotation={[-0.5, 0, 0]}>
+        <PB p={[0, 0.15, 0]} s={[0.5, 0.3, 0.03]} c="#334155" m={0.5} />
+        <PB p={[0, 0.15, 0.02]} s={[0.44, 0.25, 0.01]} c="#0f172a" e={accent} ei={0.7} />
+      </group>
+    </group>
+  </group>
+);
+
+// ---------------------------------------------------------------------------
+// LOKASI CERITA
+// ---------------------------------------------------------------------------
+const FY = FLOOR_Y;
+const STORY_SETS = {
+  ruang_tamu: { floor: '#c08a5a', wall: '#fde7c8', accent: '#f59e0b' },
+  kamar: { floor: '#d6c3a5', wall: '#c7d2fe', accent: '#818cf8' },
+  warung: { floor: '#9ca3af', wall: '#fde68a', accent: '#ef4444' },
+  kantor: { floor: '#94a3b8', wall: '#e2e8f0', accent: '#2563eb' },
+  jalan: { floor: '#475569', wall: '#bae6fd', accent: '#f97316' },
+  rumah_luar: { floor: '#86efac', wall: '#bae6fd', accent: '#16a34a' },
+  kafe: { floor: '#a16207', wall: '#fed7aa', accent: '#ea580c' },
+  toko_online: { floor: '#d6d3d1', wall: '#fef3c7', accent: '#f97316' },
+  atm: { floor: '#cbd5e1', wall: '#e0f2fe', accent: '#0284c7' },
+  taman: { floor: '#86efac', wall: '#bae6fd', accent: '#22c55e' },
+  studio: { floor: '#cbd5e1', wall: '#ddd6fe', accent: '#6366f1' },
+};
+const STORY_SET_IDS = Object.keys(STORY_SETS);
+
+const Tree = ({ p = [0, 0, 0], s = 1, c = '#22c55e' }) => (
+  <group position={p} scale={s}>
+    <PCy p={[0, FY + 0.5, 0]} a={[0.1, 0.14, 1.0, 10]} c="#92400e" m={0} r={0.8} />
+    <PSp p={[0, FY + 1.3, 0]} r={0.62} c={c} m={0} />
+    <PSp p={[0.35, FY + 1.05, 0.1]} r={0.4} c={shadeHex(c, 0.9)} m={0} />
+    <PSp p={[-0.33, FY + 1.1, -0.05]} r={0.42} c={shadeHex(c, 1.08)} m={0} />
+  </group>
+);
+const Cloud = ({ p = [0, 0, 0], s = 1 }) => (
+  <group position={p} scale={s}>
+    <PSp p={[0, 0, 0]} r={0.3} c="#ffffff" m={0} />
+    <PSp p={[0.3, -0.04, 0]} r={0.24} c="#ffffff" m={0} />
+    <PSp p={[-0.3, -0.05, 0]} r={0.22} c="#ffffff" m={0} />
+  </group>
+);
+const WinFrame = ({ p, w = 0.8, h = 0.9, glass = '#bae6fd', e }) => (
+  <group position={p}>
+    <PB s={[w + 0.12, h + 0.12, 0.05]} c="#f8fafc" m={0} />
+    <PB p={[0, 0, 0.03]} s={[w, h, 0.02]} c={glass} e={e} ei={0.5} m={0.1} r={0.2} />
+    <PB p={[0, 0, 0.05]} s={[0.03, h, 0.02]} c="#f8fafc" m={0} />
+    <PB p={[0, 0, 0.05]} s={[w, 0.03, 0.02]} c="#f8fafc" m={0} />
+  </group>
+);
+const Plant = ({ p, s = 1, c = '#16a34a' }) => (
+  <group position={p} scale={s}>
+    <PCy p={[0, FY + 0.2, 0]} a={[0.2, 0.15, 0.4, 14]} c="#c2410c" m={0} r={0.8} />
+    {[[-0.12, 0.62, 0], [0.12, 0.72, 0.05], [0, 0.9, -0.05], [0.0, 0.55, 0.14]].map(([x, y, z], i) => (
+      <PSp key={i} p={[x, FY + y, z]} r={0.2 + (i % 2) * 0.05} c={shadeHex(c, 0.9 + i * 0.07)} m={0} />
+    ))}
+  </group>
+);
+
+const StorySet = ({ id, frame = 0, accent = '#38bdf8' }) => {
+  const glow = 0.55 + Math.sin(frame / 20) * 0.1;
+  if (id === 'ruang_tamu') {
+    return (
+      <group>
+        <PB p={[0, FY + 0.01, -0.6]} s={[3.4, 0.02, 2.2]} c="#e11d48" m={0} r={0.9} />
+        <group position={[-0.95, 0, -2.7]}>
+          <PB p={[0, FY + 0.28, 0]} s={[1.8, 0.5, 0.85]} c="#0f766e" m={0} r={0.8} />
+          <PB p={[0, FY + 0.78, -0.33]} s={[1.8, 0.7, 0.22]} c="#0d9488" m={0} r={0.8} />
+          {[-0.95, 0.95].map((ax) => (<PB key={ax} p={[ax, FY + 0.52, 0]} s={[0.18, 0.62, 0.85]} c="#115e59" m={0} />))}
+          <PB p={[-0.45, FY + 0.62, 0.05]} s={[0.4, 0.4, 0.14]} c="#fbbf24" m={0} rot={[-0.2, 0.2, 0.2]} />
+          <PB p={[0.4, FY + 0.62, 0.05]} s={[0.4, 0.4, 0.14]} c="#f472b6" m={0} rot={[-0.2, -0.2, -0.15]} />
+        </group>
+        <group position={[1.0, 0, -3.3]}>
+          <PB p={[0, FY + 0.2, 0.1]} s={[1.6, 0.4, 0.5]} c="#78350f" m={0.1} />
+          <PB p={[0, FY + 1.1, 0.25]} s={[1.5, 0.85, 0.06]} c="#0f172a" m={0.5} r={0.2} />
+          <PB p={[0, FY + 1.1, 0.29]} s={[1.4, 0.76, 0.01]} c="#1e293b" e={accent} ei={glow} />
+        </group>
+        <Plant p={[1.75, 0, -2.6]} s={1.2} />
+        <group position={[-1.9, 0, -1.8]}>
+          <PCy p={[0, FY + 0.9, 0]} a={[0.03, 0.03, 1.8, 8]} c="#475569" />
+          <PCy p={[0, FY + 1.85, 0]} a={[0.16, 0.26, 0.4, 16]} c="#fde68a" e="#fde68a" ei={0.7} />
+        </group>
+        <PB p={[-0.2, 1.2, -3.6]} s={[0.7, 0.5, 0.04]} c="#fcd34d" m={0} />
+        <PB p={[-0.2, 1.2, -3.58]} s={[0.6, 0.4, 0.02]} c="#60a5fa" m={0} />
+        <PB p={[-1.5, 0.9, -3.6]} s={[0.4, 0.55, 0.04]} c="#f472b6" m={0} />
+      </group>
+    );
+  }
+  if (id === 'kamar') {
+    return (
+      <group>
+        <group position={[-0.85, 0, -2.6]}>
+          <PB p={[0, FY + 0.22, 0]} s={[1.7, 0.36, 2.0]} c="#6366f1" m={0} />
+          <PB p={[0, FY + 0.46, 0.1]} s={[1.6, 0.14, 1.8]} c="#e0e7ff" m={0} />
+          <PB p={[0, FY + 0.56, 0.5]} s={[1.6, 0.1, 1.0]} c="#818cf8" m={0} />
+          <PB p={[-0.4, FY + 0.6, -0.65]} s={[0.55, 0.14, 0.3]} c="#ffffff" m={0} />
+          <PB p={[0.4, FY + 0.6, -0.65]} s={[0.55, 0.14, 0.3]} c="#fde68a" m={0} />
+          <PB p={[0, FY + 0.8, -1.0]} s={[1.8, 1.1, 0.08]} c="#92400e" m={0} />
+        </group>
+        <group position={[1.15, 0, -3.1]}>
+          <PB p={[0, FY + 1.0, 0]} s={[1.3, 0.07, 0.65]} c="#a16207" m={0.1} />
+          {[-0.58, 0.58].map((lx) => (<PB key={lx} p={[lx, FY + 0.5, 0]} s={[0.07, 1.0, 0.6]} c="#78350f" m={0} />))}
+          <PB p={[0, FY + 1.5, -0.1]} s={[0.9, 0.55, 0.05]} c="#0f172a" />
+          <PB p={[0, FY + 1.5, -0.07]} s={[0.82, 0.47, 0.01]} c="#020617" e={accent} ei={glow} />
+          <PB p={[0, FY + 1.06, 0.1]} s={[0.55, 0.03, 0.18]} c="#334155" />
+          <PCy p={[-0.52, FY + 1.3, 0.1]} a={[0.03, 0.03, 0.5, 8]} c="#475569" />
+          <PCy p={[-0.52, FY + 1.58, 0.1]} a={[0.1, 0.15, 0.16, 14]} c="#f97316" e="#f97316" ei={0.6} />
+        </group>
+        <WinFrame p={[-0.1, 1.2, -3.58]} w={0.9} h={1.0} glass="#1e3a8a" e="#3b82f6" />
+        <PSp p={[-0.3, 1.35, -3.5]} r={0.02} c="#fef08a" e="#fef08a" />
+        <PSp p={[0.1, 1.05, -3.5]} r={0.02} c="#fef08a" e="#fef08a" />
+        <PB p={[1.0, 2.0, -3.6]} s={[0.55, 0.75, 0.03]} c="#ec4899" m={0} />
+        <PB p={[1.75, 1.0, -3.6]} s={[0.4, 0.55, 0.03]} c="#22d3ee" m={0} />
+      </group>
+    );
+  }
+  if (id === 'warung') {
+    return (
+      <group>
+        <group position={[0, 0, -3.3]}>
+          <PB p={[0, FY + 1.1, 0]} s={[3.6, 2.2, 0.3]} c="#f59e0b" m={0} />
+          {[0.5, 1.15, 1.8].map((y, ri) => (
+            <group key={y}>
+              <PB p={[0, FY + y, 0.2]} s={[3.4, 0.05, 0.3]} c="#78350f" m={0} />
+              {[-1.4, -0.9, -0.4, 0.1, 0.6, 1.1, 1.5].map((x, i) => (
+                <PB key={x} p={[x, FY + y + 0.17, 0.22]} s={[0.3, 0.3, 0.2]} c={['#ef4444', '#3b82f6', '#22c55e', '#a855f7', '#f97316', '#06b6d4', '#eab308'][(i + ri * 2) % 7]} m={0} />
+              ))}
+            </group>
+          ))}
+        </group>
+        <group position={[0, 0, -2.0]}>
+          <PB p={[0, FY + 0.5, 0]} s={[3.0, 1.0, 0.7]} c="#92400e" m={0} r={0.7} />
+          <PB p={[0, FY + 1.03, 0]} s={[3.1, 0.07, 0.8]} c="#b45309" m={0.1} />
+          <group position={[0.9, FY + 1.07, 0]}>
+            <PB p={[0, 0.1, 0]} s={[0.5, 0.2, 0.4]} c="#1e293b" />
+            <PB p={[0, 0.33, -0.1]} s={[0.4, 0.28, 0.05]} c="#0f172a" />
+            <PB p={[0, 0.33, -0.07]} s={[0.34, 0.22, 0.01]} c="#065f46" e="#10b981" ei={0.7} />
+          </group>
+          <group position={[-0.1, FY + 1.07, 0.05]}>
+            <PB p={[0, 0.18, 0]} s={[0.34, 0.46, 0.04]} c="#ffffff" m={0} />
+            {[[-0.08, 0.28], [0.08, 0.28], [-0.08, 0.1], [0.04, 0.16], [0.09, 0.08], [-0.02, 0.22]].map(([x, y], i) => (
+              <PB key={i} p={[x, y, 0.025]} s={[0.07, 0.07, 0.01]} c="#0f172a" m={0} />
+            ))}
+          </group>
+          {[-1.1, -0.75].map((x, i) => (
+            <PCy key={x} p={[x, FY + 1.28, 0]} a={[0.13, 0.13, 0.4, 14]} c="#e2e8f0" m={0.1} r={0.2} />
+          ))}
+          <PB p={[-1.3, FY + 1.17, 0.15]} s={[0.4, 0.18, 0.2]} c="#facc15" m={0} />
+        </group>
+        <group position={[0, 0, -1.55]}>
+          {[-1.5, -0.75, 0, 0.75, 1.5].map((x, i) => (
+            <PB key={x} p={[x, 1.95 + Math.sin(frame / 12 + i) * 0.01, 0]} s={[0.75, 0.04, 1.6]} c={i % 2 ? '#ffffff' : '#ef4444'} m={0} rot={[0.0, 0, 0]} />
+          ))}
+        </group>
+        <PB p={[0, 2.12, -3.1]} s={[2.4, 0.5, 0.1]} c="#dc2626" m={0} />
+        <PB p={[0, 2.12, -3.04]} s={[2.1, 0.3, 0.02]} c="#fef9c3" m={0} />
+      </group>
+    );
+  }
+  if (id === 'kantor') {
+    return (
+      <group>
+        <PB p={[0, 1.2, -3.6]} s={[1.9, 1.15, 0.05]} c="#f8fafc" m={0.1} r={0.2} />
+        {[0.3, 0.1, -0.1, -0.28].map((dy, i) => (
+          <PB key={i} p={[-0.2 + (i % 2) * 0.1, 1.2 + dy, -3.57]} s={[1.1 - i * 0.12, 0.05, 0.01]} c={['#2563eb', '#ef4444', '#16a34a', '#f59e0b'][i]} m={0} />
+        ))}
+        <PCy p={[1.4, 2.4, -3.55]} a={[0.22, 0.22, 0.05, 24]} c="#f8fafc" rot={[Math.PI / 2, 0, 0]} />
+        <PB p={[1.4, 2.43, -3.52]} s={[0.025, 0.16, 0.01]} c="#111827" m={0} />
+        {[-1.15, 1.15].map((dx, i) => (
+          <group key={dx} position={[dx, 0, -2.5]}>
+            <PB p={[0, FY + 1.0, 0]} s={[1.5, 0.07, 0.75]} c="#e2e8f0" m={0.2} />
+            <PB p={[0, FY + 0.5, 0]} s={[1.4, 1.0, 0.7]} c="#cbd5e1" m={0.1} />
+            <PB p={[0, FY + 1.55, -0.2]} s={[0.8, 0.5, 0.04]} c="#0f172a" />
+            <PB p={[0, FY + 1.55, -0.17]} s={[0.72, 0.42, 0.01]} c="#0b1224" e={i ? '#22c55e' : accent} ei={glow} />
+            <PB p={[0, FY + 1.32, -0.2]} s={[0.1, 0.3, 0.05]} c="#334155" />
+            <PB p={[0, FY + 1.06, 0.1]} s={[0.5, 0.03, 0.16]} c="#475569" />
+          </group>
+        ))}
+        <Plant p={[0, 0, -3.1]} s={1.4} />
+        <PB p={[-1.9, FY + 0.45, -3.2]} s={[0.4, 0.9, 0.4]} c="#38bdf8" m={0.2} r={0.3} />
+      </group>
+    );
+  }
+  if (id === 'jalan') {
+    const bl = [
+      [-1.7, 1.6, 1.25, '#fca5a5'], [-0.55, 1.2, 1.1, '#a5b4fc'], [0.65, 1.9, 1.2, '#fcd34d'], [1.8, 1.4, 1.2, '#86efac'],
+    ];
+    return (
+      <group>
+        <PB p={[0, FY + 0.005, -0.6]} s={[10, 0.01, 1.5]} c="#334155" m={0} />
+        {[-3, -1.8, -0.6, 0.6, 1.8, 3].map((x) => (<PB key={x} p={[x, FY + 0.015, -0.6]} s={[0.7, 0.01, 0.1]} c="#f8fafc" m={0} />))}
+        <PB p={[0, FY + 0.07, -2.5]} s={[10, 0.14, 1.3]} c="#cbd5e1" m={0} />
+        {bl.map(([x, h, w, c], i) => (
+          <group key={i} position={[x, FY + h, -3.2]}>
+            <PB s={[w, h * 2, 0.6]} c={c} m={0} />
+            {[0.3, -0.3, -0.9].map((dy, r) => [-0.3, 0.3].map((dx, k) => (
+              <PB key={`${r}${k}`} p={[dx * (w / 1.2), dy * (h / 1.3) + h * 0.35, 0.31]} s={[0.22, 0.28, 0.02]} c="#e0f2fe" e={(i + r + k) % 3 === 0 ? '#fde047' : undefined} ei={0.5} m={0.1} />
+            )))}
+          </group>
+        ))}
+        <group position={[1.75, 0, -2.2]}>
+          <PCy p={[0, FY + 1.3, 0]} a={[0.05, 0.07, 2.6, 10]} c="#475569" />
+          <PB p={[-0.2, FY + 2.62, 0]} s={[0.55, 0.06, 0.12]} c="#475569" />
+          <PSp p={[-0.45, FY + 2.55, 0]} r={0.13} c="#fef08a" e="#fef08a" ei={0.9} />
+        </group>
+        <group position={[-1.55, 0, -1.9]} rotation={[0, 0.35, 0]}>
+          {[-0.5, 0.5].map((wz) => (<PTor key={wz} p={[0, FY + 0.28, wz]} a={[0.26, 0.07, 10, 20]} c="#111827" rot={[0, Math.PI / 2, 0]} m={0} />))}
+          <PB p={[0, FY + 0.55, 0]} s={[0.28, 0.35, 0.9]} c="#ef4444" m={0.3} />
+          <PB p={[0, FY + 0.78, -0.05]} s={[0.3, 0.1, 0.5]} c="#1f2937" m={0} />
+          <PB p={[0, FY + 0.95, 0.42]} s={[0.55, 0.05, 0.05]} c="#94a3b8" m={0.6} />
+          <PB p={[0, FY + 0.7, 0.45]} s={[0.1, 0.4, 0.1]} c="#334155" />
+        </group>
+        <Tree p={[-2.1, 0, -2.3]} s={1.1} />
+        <Cloud p={[-1.0, 2.9, -3.4]} s={1.1} />
+        <Cloud p={[1.4, 3.3, -3.4]} s={0.9} />
+      </group>
+    );
+  }
+  if (id === 'rumah_luar') {
+    return (
+      <group>
+        <PB p={[0, FY + 0.005, -0.5]} s={[1.0, 0.01, 4]} c="#e7e5e4" m={0} />
+        <group position={[0.2, 0, -3.0]}>
+          <PB p={[0, FY + 0.95, 0]} s={[3.0, 1.9, 1.5]} c="#fde68a" m={0} />
+          <mesh position={[0, FY + 2.35, 0]} rotation={[Math.PI / 2, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[1.05, 1.05, 3.4, 3]} />
+            <meshStandardMaterial color="#b91c1c" roughness={0.7} />
+          </mesh>
+          <PB p={[0.0, FY + 0.65, 0.76]} s={[0.6, 1.3, 0.05]} c="#78350f" m={0} />
+          <PSp p={[0.2, FY + 0.65, 0.8]} r={0.04} c="#facc15" />
+          <WinFrame p={[-0.95, FY + 1.1, 0.78]} w={0.6} h={0.6} e="#fde047" />
+          <WinFrame p={[0.95, FY + 1.1, 0.78]} w={0.6} h={0.6} />
+        </group>
+        {[-1.6, -1.1, -0.6, 0.6, 1.1, 1.6].map((x) => (<PB key={x} p={[x, FY + 0.28, -1.6]} s={[0.1, 0.56, 0.06]} c="#f8fafc" m={0} />))}
+        <PB p={[-1.1, FY + 0.38, -1.6]} s={[1.2, 0.07, 0.05]} c="#f8fafc" m={0} />
+        <PB p={[1.1, FY + 0.38, -1.6]} s={[1.2, 0.07, 0.05]} c="#f8fafc" m={0} />
+        <Tree p={[-2.0, 0, -2.4]} s={1.2} />
+        <Tree p={[2.1, 0, -2.6]} s={1.0} c="#16a34a" />
+        <group position={[1.55, 0, -1.2]}>
+          <PCy p={[0, FY + 0.45, 0]} a={[0.03, 0.03, 0.9, 8]} c="#475569" />
+          <PB p={[0, FY + 0.95, 0]} s={[0.3, 0.2, 0.2]} c="#ef4444" m={0.3} />
+        </group>
+        <PSp p={[1.4, 2.9, -3.4]} r={0.35} c="#fde047" e="#fde047" ei={0.9} />
+        <Cloud p={[-1.2, 2.8, -3.4]} s={1.2} />
+      </group>
+    );
+  }
+  if (id === 'kafe') {
+    return (
+      <group>
+        <group position={[0, 0, -3.0]}>
+          <PB p={[0, FY + 0.55, 0]} s={[3.4, 1.1, 0.7]} c="#78350f" m={0.1} />
+          <PB p={[0, FY + 1.13, 0.0]} s={[3.5, 0.07, 0.8]} c="#451a03" m={0.2} />
+          <group position={[-0.9, FY + 1.17, 0]}>
+            <PB p={[0, 0.25, 0]} s={[0.7, 0.5, 0.45]} c="#1f2937" m={0.5} />
+            <PCy p={[0.0, 0.58, 0]} a={[0.05, 0.05, 0.14, 8]} c="#9ca3af" />
+            <PB p={[0, 0.1, 0.24]} s={[0.1, 0.04, 0.1]} c="#ef4444" e="#ef4444" />
+          </group>
+          {[0.2, 0.55, 0.9].map((x, i) => (<PCy key={x} p={[x, FY + 1.3, 0.1]} a={[0.09, 0.07, 0.2, 12]} c={['#fef3c7', '#fecaca', '#bfdbfe'][i]} m={0.1} />))}
+        </group>
+        <PB p={[0.2, 1.7, -3.6]} s={[1.5, 1.0, 0.06]} c="#14532d" m={0} />
+        {[0.28, 0.08, -0.12, -0.3].map((dy, i) => (<PB key={i} p={[0.2 - 0.3 + (i % 2) * 0.3, 1.7 + dy, -3.56]} s={[0.9 - i * 0.1, 0.03, 0.01]} c="#f8fafc" m={0} />))}
+        {[-1.4, 0.0, 1.4].map((x, i) => (
+          <group key={x} position={[x, 2.45, -2.4]}>
+            <PCy p={[0, 0.3, 0]} a={[0.01, 0.01, 0.6, 4]} c="#475569" />
+            <PCy p={[0, 0, 0]} a={[0.05, 0.28, 0.3, 16]} c={['#f97316', '#fbbf24', '#ef4444'][i]} />
+            <PSp p={[0, -0.18, 0]} r={0.09} c="#fef08a" e="#fef08a" ei={0.9} />
+          </group>
+        ))}
+        {[-1.6, 1.6].map((x) => (
+          <group key={x} position={[x, 0, -1.7]}>
+            <PCy p={[0, FY + 0.7, 0]} a={[0.4, 0.4, 0.06, 20]} c="#92400e" />
+            <PCy p={[0, FY + 0.35, 0]} a={[0.04, 0.04, 0.7, 8]} c="#334155" />
+            <PCy p={[0.1, FY + 0.82, 0.05]} a={[0.07, 0.05, 0.12, 12]} c="#ffffff" />
+          </group>
+        ))}
+      </group>
+    );
+  }
+  if (id === 'toko_online') {
+    return (
+      <group>
+        <group position={[-1.1, 0, -3.2]}>
+          <PB p={[0, FY + 1.1, 0]} s={[1.7, 2.2, 0.5]} c="#64748b" m={0.3} />
+          {[0.3, 0.95, 1.6].map((y, r) => [-0.5, 0.0, 0.5].map((x, k) => (
+            <group key={`${r}${k}`}>
+              <PB p={[x, FY + y, 0.3]} s={[0.42, 0.45, 0.2]} c="#c08a4a" m={0} />
+              <PB p={[x, FY + y, 0.405]} s={[0.1, 0.45, 0.01]} c="#f5e6c8" m={0} />
+            </group>
+          )))}
+        </group>
+        <group position={[0.6, 0, -2.5]}>
+          <PB p={[0, FY + 1.0, 0]} s={[1.8, 0.07, 0.8]} c="#e5e7eb" m={0.2} />
+          {[-0.8, 0.8].map((x) => (<PB key={x} p={[x, FY + 0.5, 0]} s={[0.07, 1.0, 0.7]} c="#94a3b8" />))}
+          <PB p={[-0.5, FY + 1.1, 0]} s={[0.5, 0.14, 0.4]} c="#c08a4a" m={0} />
+          <PB p={[0.1, FY + 1.1, 0.1]} s={[0.5, 0.03, 0.35]} c="#cbd5e1" m={0.6} />
+          <PB p={[0.1, FY + 1.32, -0.08]} s={[0.5, 0.4, 0.03]} c="#334155" rot={[-0.2, 0, 0]} e={accent} ei={0.35} />
+          <PTor p={[0.7, FY + 1.13, 0.2]} a={[0.09, 0.035, 8, 14]} c="#ef4444" m={0} />
+        </group>
+        <group position={[1.75, 0, -1.7]}>
+          <PCy p={[0, FY + 0.7, 0]} a={[0.03, 0.03, 1.4, 8]} c="#111827" />
+          <PTor p={[0, FY + 1.45, 0]} a={[0.2, 0.03, 8, 24]} c="#f8fafc" e="#fef08a" ei={0.9} />
+          <PB p={[0, FY + 1.45, 0.02]} s={[0.1, 0.18, 0.02]} c="#0f172a" />
+        </group>
+        {[[-0.4, 0, -1.7, '#c08a4a'], [-0.05, 0, -1.7, '#d4a15f'], [-0.25, 0.4, -1.7, '#b8793a']].map(([x, y, z, c], i) => (
+          <group key={i}>
+            <PB p={[x - 1.45, FY + 0.2 + y, z]} s={[0.5, 0.4, 0.4]} c={c} m={0} />
+            <PB p={[x - 1.45, FY + 0.2 + y, z + 0.21]} s={[0.1, 0.4, 0.01]} c="#f5e6c8" m={0} />
+          </group>
+        ))}
+      </group>
+    );
+  }
+  if (id === 'atm') {
+    return (
+      <group>
+        <PB p={[0, 1.6, -3.6]} s={[4.5, 0.7, 0.05]} c="#0369a1" m={0} />
+        <group position={[0.85, 0, -2.6]}>
+          <PB p={[0, FY + 1.1, 0]} s={[1.2, 2.2, 0.8]} c="#e2e8f0" m={0.4} r={0.3} />
+          <PB p={[0, FY + 1.7, 0.42]} s={[0.8, 0.6, 0.03]} c="#0f172a" />
+          <PB p={[0, FY + 1.7, 0.44]} s={[0.72, 0.5, 0.01]} c="#0c4a6e" e="#38bdf8" ei={0.8} />
+          <PB p={[0, FY + 1.0, 0.43]} s={[0.55, 0.3, 0.03]} c="#334155" />
+          {[-0.18, 0, 0.18].map((x) => [0.04, -0.04, -0.12].map((y) => (<PB key={`${x}${y}`} p={[x, FY + 1.0 + y + 0.05, 0.455]} s={[0.1, 0.05, 0.02]} c="#94a3b8" />)))}
+          <PB p={[0.3, FY + 0.62, 0.42]} s={[0.4, 0.05, 0.04]} c="#020617" />
+          <PB p={[0, FY + 0.35, 0.43]} s={[0.6, 0.08, 0.04]} c="#16a34a" e="#22c55e" ei={0.6} />
+        </group>
+        <PB p={[-1.5, FY + 0.5, -2.5]} s={[0.1, 1.0, 0.1]} c="#475569" />
+        <PB p={[-1.5, FY + 1.05, -2.5]} s={[0.7, 0.3, 0.05]} c="#facc15" m={0} />
+        <PB p={[-0.2, 2.9, -2.0]} s={[2.2, 0.08, 0.5]} c="#f8fafc" e="#f8fafc" ei={0.6} />
+      </group>
+    );
+  }
+  if (id === 'taman') {
+    return (
+      <group>
+        <PB p={[0, FY + 0.005, -1.6]} s={[1.2, 0.01, 3]} c="#e7e5e4" m={0} />
+        <Tree p={[-1.9, 0, -2.6]} s={1.4} />
+        <Tree p={[1.9, 0, -3.0]} s={1.6} c="#15803d" />
+        <Tree p={[0.1, 0, -3.4]} s={1.1} c="#4ade80" />
+        <group position={[1.0, 0, -1.8]} rotation={[0, -0.25, 0]}>
+          <PB p={[0, FY + 0.45, 0]} s={[1.2, 0.07, 0.4]} c="#a16207" m={0} />
+          <PB p={[0, FY + 0.75, -0.18]} s={[1.2, 0.35, 0.05]} c="#a16207" m={0} />
+          {[-0.5, 0.5].map((x) => (<PB key={x} p={[x, FY + 0.22, 0]} s={[0.06, 0.45, 0.35]} c="#334155" />))}
+        </group>
+        {[[-1.2, -1.4], [-0.5, -1.2], [-1.6, -1.1]].map(([x, z], i) => (
+          <group key={i} position={[x, FY, z]}>
+            <PCy p={[0, 0.1, 0]} a={[0.01, 0.01, 0.2, 4]} c="#16a34a" />
+            <PSp p={[0, 0.22, 0]} r={0.06} c={['#f472b6', '#facc15', '#fb923c'][i]} m={0} />
+          </group>
+        ))}
+        <PSp p={[-1.4, 2.9, -3.4]} r={0.35} c="#fde047" e="#fde047" ei={0.9} />
+        <Cloud p={[0.9, 3.0, -3.4]} s={1.3} />
+      </group>
+    );
+  }
+  // studio / tempat lama
+  if (PLACE_THEMES[id]) return <PlaceEnvironmentProps place={id} frame={frame} accent={accent} />;
+  return <PlaceEnvironmentProps place="modern_studio" frame={frame} accent={accent} />;
+};
+
+// ---- Kamera untuk mode cerita ----
+function storyCamFor(shot, progress, n, spX) {
+  const dist = n >= 3 ? 9.0 : n === 2 ? 7.1 : 6.3;
+  let cam = [0, 0.5, dist];
+  let look = [0, -0.2, 0];
+  const p = Math.min(1, Math.max(0, progress || 0));
+  if (shot === 'close_up') {
+    cam = [spX * 0.8, 0.5, dist * 0.7];
+    look = [spX * 0.85, 0.0, 0];
+  } else if (shot === 'wide') {
+    cam = [0, 0.95, dist * 1.16];
+    look = [0, -0.3, 0];
+  } else if (shot === 'low_angle') {
+    cam = [0, -0.25, dist * 0.96];
+    look = [0, 0.1, 0];
+  } else if (shot === 'high_angle') {
+    cam = [0, 1.7, dist * 0.98];
+    look = [0, -0.45, 0];
+  } else if (shot === 'orbit') {
+    const ang = (p - 0.5) * 0.6;
+    cam = [Math.sin(ang) * dist, 0.6, Math.cos(ang) * dist];
+  }
+  return { cam, look };
+}
+
+const StoryScene3D = ({
+  sec, voiceEndSec, isOutro = false, activeStep, prevStep, sceneProgress = 0, mouthOpen = [], mouthWide = [], mouthEmph = [],
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const lastSet = activeStep?.set;
+  const setId = STORY_SETS[lastSet] || PLACE_THEMES[lastSet] ? lastSet : 'studio';
+  const theme = STORY_SETS[setId] || PLACE_THEMES[setId] || STORY_SETS.studio;
+
+  const castNow = isOutro ? [{ role: 'host', slot: 'C', x: 0, pose: 'thumbs_up', emotion: 'senang', emote: null }] : normalizeCast(activeStep?.cast);
+  const castPrev = normalizeCast(prevStep?.cast);
+  const prevSame = prevStep && prevStep !== activeStep;
+  const n = castNow.length;
+
+  let spIdx = castNow.findIndex((c) => c.role === activeStep?.speaker);
+  if (spIdx < 0 && !activeStep?.speaker) spIdx = castNow.length ? 0 : -1;
+  if (spIdx < 0 && activeStep?.speaker && activeStep.speaker !== 'narator') spIdx = castNow.findIndex((c) => c.role === 'host');
+  const spX = spIdx >= 0 ? castNow[spIdx].x : 0;
+  const prevSpIdx = castPrev.findIndex((c) => c.role === prevStep?.speaker);
+  const prevSpX = prevSpIdx >= 0 ? castPrev[prevSpIdx].x : 0;
+
+  const stepStart = Number(activeStep?.start) || 0;
+  const elapsedFrames = Math.max(0, Math.floor((sec - stepStart) * fps)) || 0;
+  const blend = spring({ frame: elapsedFrames, fps, config: { damping: 24, stiffness: 90, mass: 1.0 } });
+
+  const stepEndSec = Number(activeStep?.end) || stepStart + 4;
+  const sceneFrames = Math.max(20, Math.round((stepEndSec - stepStart) * fps));
+  const nBeats = Math.max(2, Math.round(sceneFrames / (fps * 3.2)));
+  const beatLen = sceneFrames / nBeats;
+  const beatIdx = isOutro ? 0 : Math.min(nBeats - 1, Math.floor(elapsedFrames / beatLen));
+  const beat2 = beatIdx >= 1;
+  const beatFrames = Math.max(0, Math.floor(elapsedFrames - beatIdx * beatLen));
+  const beatCur = beatIdx % 2;
+  const beatPrev = beatIdx > 0 ? (beatIdx - 1) % 2 : 0;
+  const beatSpr = beat2 ? spring({ frame: beatFrames, fps, config: { damping: 20, stiffness: 110, mass: 1 } }) : 0;
+  const beatS = beat2 ? beatPrev + (beatCur - beatPrev) * beatSpr : 0;
+  const beatDir = (Math.round(stepStart * 10) + beatIdx) % 2 === 0 ? 1 : -1;
+  const hopFn = (f, len, amp) => (f >= 0 && f < len ? amp * 4 * (f / len) * (1 - f / len) : 0);
+
+  const shotNow = isOutro ? 'standard' : activeStep?.shot === 'close_up' && activeStep?.ui?.type ? 'standard' : activeStep?.shot;
+  const shotPrev = prevStep?.shot === 'close_up' && prevStep?.ui?.type ? 'standard' : prevStep?.shot;
+  const cNow = storyCamFor(shotNow, sceneProgress, n, spX);
+  const cPrev = prevSame ? storyCamFor(shotPrev, 1, castPrev.length || 1, prevSpX) : cNow;
+  const punch = interpolate(elapsedFrames, [0, 9], [0.32, 0], { extrapolateRight: 'clamp' });
+  const driftZoom = interpolate(sceneProgress, [0, 1], [0.2, -0.32], { extrapolateRight: 'clamp' });
+  const camX = lerpVal(cPrev.cam[0], cNow.cam[0], blend) + interpolate(sceneProgress, [0, 1], [-0.05, 0.05]) + beatS * (0.14 * beatDir + spX * 0.15);
+  const camY = lerpVal(cPrev.cam[1], cNow.cam[1], blend) + Math.cos(frame / 60) * 0.02 + beatS * 0.06;
+  const camZ = lerpVal(cPrev.cam[2], cNow.cam[2], blend) + driftZoom - punch - beatS * 0.55;
+  const lookX = lerpVal(cPrev.look[0], cNow.look[0], blend) + beatS * (0.1 * beatDir + spX * 0.2);
+  const lookY = lerpVal(cPrev.look[1], cNow.look[1], blend);
+  const lookZ = 0;
+
+  const blinkPhase = (sec % 3.2) / 3.2;
+  const lipData = Array.isArray(mouthOpen) && mouthOpen.length > 0;
+  const mIdx = Math.max(0, Math.min(frame, (mouthOpen || []).length - 1));
+  const talkingNow = sec < voiceEndSec;
+  const rawWave = lipData ? Number(mouthOpen[mIdx]) || 0 : Math.abs(Math.sin(frame * 0.72) * 0.65 + Math.sin(frame * 1.25) * 0.35);
+  const mouthWideNow = lipData ? Number((mouthWide || [])[mIdx]) || 0.5 : 0.5;
+  const emphNow = lipData && talkingNow ? Number((mouthEmph || [])[mIdx]) || 0 : 0;
+
+  const accent = theme.accent;
+  const outdoor = setId === 'jalan' || setId === 'rumah_luar' || setId === 'taman';
+  const hasSeated = castNow.some((c) => c.pose === 'sit_typing');
+  const propName = activeStep?.prop && !isOutro ? activeStep.prop : null;
+  const freeX = [-0.85, 0.85].find((x) => castNow.every((c) => Math.abs(c.x - x) > 0.7));
+  const popScale =
+    1.0 + interpolate(elapsedFrames, [0, 5, 12], [-0.55, 0.22, 0], { extrapolateRight: 'clamp' }) +
+    (beat2 ? interpolate(beatFrames, [0, 5, 12], [0.0, 0.2, 0], { extrapolateRight: 'clamp' }) : 0);
+
+  return (
+    <ThreeCanvas width={1080} height={1920} camera={{ fov: 38 }}>
+      <CameraRig pos={[camX, camY, camZ]} lookAt={[lookX, lookY, lookZ]} />
+      <ambientLight intensity={outdoor ? 1.1 : 0.95} />
+      <directionalLight position={[5, 11, 8]} intensity={1.35} color="#ffffff" />
+      <directionalLight position={[-6, 7, 4]} intensity={0.7} color="#fde68a" />
+      <pointLight position={[1.5, 1.5, 1.5]} intensity={0.8} color={accent} />
+
+      <mesh position={[0, FLOOR_Y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[40, 40]} />
+        <meshStandardMaterial color={theme.floor} roughness={0.8} />
+      </mesh>
+      {!outdoor && <gridHelper args={[18, 18, shadeHex(theme.floor, 0.85), shadeHex(theme.floor, 0.85)]} position={[0, FLOOR_Y + 0.002, 0]} />}
+      <mesh position={[0, 3.35, -3.8]}>
+        <boxGeometry args={[40, 14, 0.3]} />
+        <meshStandardMaterial color={theme.wall} roughness={0.85} />
+      </mesh>
+      {!outdoor && <PB p={[0, FLOOR_Y + 0.12, -3.62]} s={[40, 0.24, 0.04]} c={shadeHex(theme.wall, 0.8)} m={0} />}
+
+      <StorySet id={setId} frame={frame} accent={accent} />
+
+      {propName && (PROP_LABELS[propName] || propName === 'cube' || propName === 'phone') && (() => {
+        const px = freeX !== undefined ? freeX : 0;
+        const py = freeX !== undefined ? -0.05 : 1.6;
+        const ps = freeX !== undefined ? 0.8 : 0.42;
+        return (
+          <group position={[px, py + Math.sin(frame / 10) * 0.06, 0.3]} scale={ps}>
+            <group rotation={[0, Math.sin(frame / 28) * 0.6, 0]}>
+              <group scale={popScale}><SceneProp prop={propName} frame={frame} accent={accent} alert={false} /></group>
+            </group>
+          </group>
+        );
+      })()}
+
+      {castNow.map((c, i) => {
+        const look = CAST_LOOKS[c.role] || CAST_LOOKS.host;
+        const pv = prevSame ? castPrev.find((q) => q.role === c.role) : null;
+        const enterX = c.x + (c.x < 0 ? -1.7 : 1.7);
+        const fromX = pv ? pv.x : prevSame ? enterX : c.x;
+        const x = lerpVal(fromX, c.x, blend);
+        const appear = pv || !prevSame ? 1 : Math.min(1, blend * 1.4);
+        const isSpeaker = i === spIdx && talkingNow;
+        const sitting = c.pose === 'sit_typing';
+        const bs = (look.bodyScale || 1) * (n >= 3 ? 0.88 : 1);
+        const rotY = -x * 0.38;
+        const hop = hopFn(elapsedFrames, 16, sitting ? 0.05 : 0.2) * (isSpeaker ? 1 : 0.6) +
+          (beat2 && isSpeaker ? hopFn(beatFrames, 14, sitting ? 0.03 : 0.12) : 0) +
+          (c.pose === 'cheer' || c.pose === 'thumbs_up' ? Math.abs(Math.sin(frame / 5.5)) * 0.1 : 0);
+        const emoteType = EMOTE_TYPES.includes(c.emote) ? c.emote : isSpeaker || n === 1 ? EMO_EMOTE[c.emotion] : null;
+        const headTop = 1.55 * bs + (look.headScale > 1 ? 0.25 : 0) + (look.hat === 'hijab' || look.hairStyle === 'bun' ? 0.1 : 0);
+        const eyeScaleY = blinkPhase > 0.94 && blinkPhase < 0.985 ? 0.12 : 1.0;
+        return (
+          <group key={`${c.role}-${i}`}>
+            <mesh position={[x, FLOOR_Y + 0.012, 0.0]} rotation={[-Math.PI / 2, 0, 0]} scale={[bs * Math.max(0.5, 1 - hop * 0.9) * appear, bs * Math.max(0.5, 1 - hop * 0.9) * appear, 1]}>
+              <circleGeometry args={[0.5, 28]} />
+              <meshBasicMaterial color="#000000" transparent opacity={Math.max(0.12, 0.36 - hop * 0.6)} />
+            </mesh>
+            {sitting && <SeatDesk x={x} accent={accent} />}
+            <group scale={appear}>
+              <MascotCharacter
+                position={[x, sitting ? 0 : 0 + hop, 0]}
+                rotationY={sitting ? 0 : rotY}
+                posture={sitting ? 'sitting' : 'standing'}
+                pose={c.pose}
+                prevPose={pv ? pv.pose : c.pose}
+                poseBlend={blend}
+                isTalking={isSpeaker}
+                talkWave={isSpeaker ? rawWave : 0}
+                lipData={lipData && isSpeaker}
+                mouthWide={mouthWideNow}
+                emph={isSpeaker ? emphNow : 0}
+                eyeScaleY={eyeScaleY}
+                frame={frame + i * 7}
+                accentColor={accent}
+                look={look}
+                emotion={c.emotion}
+                bodyScale={bs}
+              />
+            </group>
+            {emoteType && !isOutro && (
+              <group position={[x + (c.x >= 0 ? 0.62 : -0.62) * bs, 0.95 * bs + 0.12 + hop, 0.35]}>
+                <Emote type={emoteType} frame={frame} age={elapsedFrames} />
+              </group>
+            )}
+          </group>
+        );
+      })}
+    </ThreeCanvas>
+  );
+};
+
 const StoryWorld3D = ({
   sec,
   voiceEndSec,
@@ -2749,6 +3812,7 @@ export const DynamicShortVideo = ({
     };
   });
 
+  const storyMode = timeline.some((s) => Array.isArray(s.cast) && s.cast.length > 0);
   const stepIndexRaw = timeline.findIndex((s) => sec >= s.start && sec < s.end);
   const stepIndex = stepIndexRaw === -1 ? timeline.length - 1 : stepIndexRaw;
   const activeStep = timeline[stepIndex];
@@ -2823,6 +3887,19 @@ export const DynamicShortVideo = ({
           filter: isOutro ? 'blur(7px) brightness(0.78)' : hasInteractiveUI ? 'brightness(0.82)' : 'none',
         }}
       >
+        {storyMode ? (
+          <StoryScene3D
+            sec={sec}
+            voiceEndSec={voiceEndSec}
+            mouthOpen={mouthOpen}
+            mouthWide={mouthWide}
+            mouthEmph={mouthEmph}
+            isOutro={isOutro}
+            activeStep={activeStep}
+            prevStep={prevStep}
+            sceneProgress={sceneProgress}
+          />
+        ) : (
         <StoryWorld3D
           sec={sec}
           voiceEndSec={voiceEndSec}
@@ -2836,6 +3913,7 @@ export const DynamicShortVideo = ({
           prevStep={prevStep}
           sceneProgress={sceneProgress}
         />
+        )}
       </AbsoluteFill>
 
       {bgDimOpacity > 0.01 && (

@@ -498,5 +498,19 @@
     "series": "Prahara Baterai Bagas",
     "bizIdea": "Jasa perawatan & optimalisasi kesehatan baterai gadget untuk driver ojek online dan UMKM",
     "createdAt": "2026-12-19T12:51:35.316Z"
+  },
+  {
+    "title": "Kenapa AI Bisa Ngarang Jawaban Sangat Yakin? 🤖🤯 #EdukasiAI #Teknologi #Shorts",
+    "topic": "kenapa AI bisa ngarang jawaban dengan percaya diri (halusinasi)",
+    "category": "DUNIA AI",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "tanya",
+    "hook": "Fandi nyaris dipecat gara-gara presentasi pentingnya mengutip pasal hukum palsu buatan AI!",
+    "actionSeq": "story:10",
+    "stageSeq": "kantor>kamar>studio>kafe",
+    "series": "Jebakan Mesin Pintar",
+    "bizIdea": "Jasa Fact-Checking dan verifikasi akurasi naskah hasil AI untuk agensi digital dan penerbit.",
+    "createdAt": "2026-12-19T18:39:39.712Z"
   }
 ]

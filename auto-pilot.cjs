@@ -150,7 +150,9 @@ const TTS_STYLE = (
   process.env.TTS_STYLE ||
   'Say in an energetic, expressive content creator voice'
 ).trim();
-const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'true').toLowerCase() === 'true';
+// DEFAULT MATI: instruksi gaya yang disisipkan ke teks sering ikut DIBACA suara dan tidak bisa dideteksi lewat durasi.
+// Ekspresi suara dibawa oleh tanda baca & kata lisan di naskah. Nyalakan hanya jika ingin eksperimen: TTS_EXPRESSIVE=true
+const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'false').toLowerCase() === 'true';
 const EMOTION_STYLE = {
   penasaran: 'curious and teasing',
   kaget: 'shocked and dramatic',
@@ -158,7 +160,8 @@ const EMOTION_STYLE = {
   semangat: 'excited and cheerful',
   santai: 'relaxed and friendly',
 };
-const TTS_PER_SCENE = String(process.env.TTS_PER_SCENE || 'true').toLowerCase() === 'true';
+// false = 1 panggilan TTS untuk seluruh cerita (napas & intonasi menyatu, hemat kuota). true = per adegan (waktu pas, tapi nada putus-putus)
+const TTS_PER_SCENE = String(process.env.TTS_PER_SCENE || 'false').toLowerCase() === 'true';
 
 // Upload YouTube (Default: Public & Konten AI = true)
 const YT_UPLOAD = String(process.env.YOUTUBE_UPLOAD || 'false').toLowerCase() === 'true';
@@ -181,12 +184,13 @@ const VOICE_GOAL_SEC = Number(process.env.VOICE_GOAL_SEC) || 31.5;
 function loadWps() {
   try {
     const v = Number(JSON.parse(fs.readFileSync(TTS_RATE_FILE, 'utf8')).wps);
-    if (v > 1.2 && v < 3.2) return v;
+    // hanya terima kecepatan bicara Indonesia yang wajar (buang data lama yang tercemar suara bocor)
+    if (v >= 1.9 && v <= 3.5) return v;
   } catch (_) {}
-  return 1.8; // perkiraan awal yang konservatif
+  return 2.3; // perkiraan awal
 }
 function saveWps(measured) {
-  if (!(measured > 1.0 && measured < 3.5)) return;
+  if (!(measured >= 1.9 && measured <= 3.5)) return;
   const prev = loadWps();
   const next = Number((prev * 0.4 + measured * 0.6).toFixed(3));
   try { fs.writeFileSync(TTS_RATE_FILE, JSON.stringify({ wps: next, updatedAt: new Date().toISOString() })); } catch (_) {}
@@ -1036,8 +1040,8 @@ Kembalikan HANYA JSON murni sesuai struktur di atas tanpa markdown.`;
 // 4B. MODE CERITA SINEMATIK (banyak karakter, banyak lokasi, ide bisnis)
 // ============================================================================
 const STORY_MODE = String(process.env.STORY_MODE || 'true').toLowerCase() !== 'false';
-const STORY_WORDS_MIN = Number(process.env.STORY_WORDS_MIN) || 90;
-const STORY_WORDS_MAX = Number(process.env.STORY_WORDS_MAX) || 190;
+const STORY_WORDS_MIN = Number(process.env.STORY_WORDS_MIN) || 105;
+const STORY_WORDS_MAX = Number(process.env.STORY_WORDS_MAX) || 170;
 const CAST_CATALOG = {
   host: 'Kak Infi, pemandu channel (hoodie biru, rambut keriting) - penjelas/ahli yang menerangkan cara kerja & solusi',
   ibu: 'Ibu rumah tangga (daster pink)',
@@ -1081,29 +1085,34 @@ const VOICE_MOODS = ['penasaran', 'kaget', 'serius', 'semangat', 'santai'];
 function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [] }) {
   const lines = (obj) => Object.entries(obj).map(([k, v]) => `  - ${k}: ${v}`).join('\n');
   const props = (topicPick.propsPool || VALID_PROPS).join(', ');
-  return `Kamu adalah penulis skenario konten Shorts edukasi teknologi "INFINITE IT" yang SANGAT jago bercerita. Tugasmu: ubah TOPIK di bawah menjadi MINI FILM CERITA berkarakter (bukan kuliah), yang menghibur, bikin penonton penasaran sampai akhir, memberi ilmu yang berguna, DAN berujung pada IDE BISNIS/PELUANG CUAN yang realistis. Bahasa Indonesia santai sehari-hari.
+  return `Kamu adalah storyteller konten Shorts "INFINITE IT". Gaya ngomongnya santai, akrab, LISAN banget seperti ngobrol sama teman (bukan baca artikel, bukan kuliah). Ubah TOPIK di bawah menjadi MINI CERITA berkarakter yang mengalir mulus, emosinya naik-turun terasa, tidak lompat-lompat, memberi ilmu yang akurat, dan ditutup IDE BISNIS yang nyambung alami.
 
 TOPIK ILMU YANG HARUS TERSELIP: ${topicPick.topic}
 KATEGORI: ${topicPick.category}
 
-ALUR CERITA WAJIB (satu adegan = satu "beat" cerita, tiap adegan 1-2 kalimat pendek 9-22 kata):
- 1. HOOK (adegan 1): kejadian konkret dengan taruhan jelas, langsung ke tengah masalah, sebut nama tokoh. Contoh gaya: "Bu Sari cuma scan satu QR di warung, semenit kemudian saldonya nol!" Maks 16 kata. JANGAN mirip hook lama: [${recentHooks.join(' | ') || 'belum ada'}]
- 2. PERKENALAN (1-2 adegan): siapa tokohnya, apa kesehariannya, suasana tempatnya.
- 3. MASALAH MEMUNCAK (2-3 adegan): kejadian berkembang, emosi tokoh naik (kaget, panik, marah, sedih), ada penjahat/kesalahan/kebiasaan buruk yang bikin masalah.
- 4. TITIK BALIK + ILMU (2-3 adegan): Kak Infi (host) atau tokoh yang paham menjelaskan APA yang sebenarnya terjadi secara teknis, pakai analogi sehari-hari yang mudah. Di sinilah pengetahuan IT dari topik disampaikan secara akurat.
- 5. SOLUSI (1-2 adegan): 2-3 langkah jelas yang bisa langsung dipraktikkan penonton. Tokoh mempraktikkannya.
- 6. HASIL: masalah beres, tokoh lega/senang.
- 7. IDE BISNIS (1-2 adegan, WAJIB): dari kejadian itu muncul PELUANG USAHA/SKILL berduit yang masuk akal (contoh: jasa audit keamanan HP & akun untuk UMKM, jasa setting QRIS & akun aman, kursus literasi digital untuk orang tua, jasa backup foto & data, konten edukasi). Sebut: usahanya apa, siapa yang butuh, cara mulai dengan modal kecil. Boleh menyebut kisaran harga sebagai CONTOH/ilustrasi, TANPA menjanjikan untung pasti, dan tanpa ide yang merugikan/menipu orang.
- 8. PENUTUP (adegan terakhir): cliffhanger ke cerita lanjutan ("Besok: ...") + pertanyaan ajakan komentar yang memancing penonton menyebut ide bisnisnya sendiri.
-Total 8-13 adegan, sekitar ${STORY_WORDS_MIN}-${Math.round((STORY_WORDS_MIN + STORY_WORDS_MAX) / 2)} kata (maksimal ${STORY_WORDS_MAX} kata). Durasi mengikuti isi cerita, yang penting TUNTAS dan tidak menggantung.
+STRUKTUR 6-8 ADEGAN (tiap adegan 14-24 kata, 1-2 kalimat, supaya napas cerita lega):
+ 1. HOOK (adegan 1): langsung ke kejadian konkret yang bikin kaget/penasaran, sebut nama tokoh. Maks 16 kata. Hindari pembuka mirip: [${recentHooks.join(' | ') || 'belum ada'}]
+ 2. KONTEKS & MASALAH (2 adegan): lanjutkan kejadian dengan sambungan lisan ("Eh, tiba-tiba...", "Gak disangka...", "Di situ mulai panik..."). Tokoh bingung/kaget/kesal.
+ 3. BEDAH TEKNIS (2 adegan): Kak Infi (host) menjelaskan cara kerjanya dengan analogi sehari-hari yang akurat.
+ 4. SOLUSI & HASIL (1-2 adegan): 2 langkah aman yang langsung dipraktikkan tokoh, lalu tokoh lega.
+ 5. IDE BISNIS & PENUTUP (1-2 adegan terakhir): sambungkan halus ("Nah, dari kejadian kayak gini sebenernya ada peluang jasa...") sebut usahanya apa, siapa yang butuh, cara mulai modal kecil (boleh contoh kisaran harga sebagai ilustrasi, tanpa janji untung, tanpa ide yang merugikan orang). Tutup dengan cliffhanger "Besok: ..." atau pertanyaan komentar yang memancing penonton menyebut ide bisnisnya.
+Total 6-8 adegan, sekitar ${STORY_WORDS_MIN}-${STORY_WORDS_MAX} kata. Durasi mengikuti isi cerita, yang penting tuntas.
 
-ATURAN CERITA:
-- Cerita FIKSI terinspirasi kejadian umum; jangan menyebut korban/perusahaan nyata, jangan mengarang statistik atau angka resmi. Kerugian boleh disebut sebagai ilustrasi cerita ("beberapa ratus ribu").
-- Fakta teknis harus akurat. Jangan mengajarkan cara menyerang/meretas orang lain.
+ATURAN SUARA ("phonetic") - PENTING AGAR TIDAK BOCOR/DIBACA SALAH:
+- DILARANG label pembicara ("Narator:", "Bu Sari:"), DILARANG arahan dalam kurung [...], (...), tanda bintang *...*, atau emoji. Tulis HANYA kata yang benar-benar diucapkan.
+- Bahasa ngobrol Indonesia alami: pakai penghubung lisan ("nah", "eh", "ternyata", "lho", "padahal", "coba bayangin") dan tanda baca ekspresif (?, ?!, !, ..., koma) agar intonasi suara hidup tanpa instruksi tambahan.
+- Ejaan fonetik istilah Inggris/singkatan (spasi, tanpa tanda hubung): QR code -> kyu ar kod, QRIS -> kyuris, USB -> yu es bi, OTP -> oh te pe, PIN -> pin, Wi-Fi -> wai fai, VPN -> vi pi en, RAM -> ram, AI -> ei ai, malware -> malwer, phishing -> fising, scam -> skem, hacker -> heker, scan -> sken, update -> apdeit, backup -> bekap, setting -> seting, download -> daunlod, install -> instol, cloud -> klaud, server -> serfer, file -> fail, browser -> brauser, cookie -> kuki, cache -> kes, password -> pasword, online -> onlain, link -> link.
+- Jangan mengarang statistik resmi atau menyebut korban/merek nyata. Cerita FIKSI terinspirasi kejadian umum. Fakta teknis akurat; jangan ajarkan cara menyerang orang lain.
 - Dialog boleh ditulis langsung di narasi (contoh: Bu Sari menjerit, "Lho, kok saldonya habis?!").
-- Tiap adegan membawa kejadian atau fakta BARU, tidak mengulang.
 - Judul yang SUDAH ada di channel (cari sudut berbeda): [${existingTitles.slice(0, 70).map((t) => String(t).replace(/#\S+/g, '').trim()).join(' | ') || 'belum ada'}]
-- Nama seri yang sudah dipakai: [${recentSeries.join(' | ') || 'belum ada'}] (boleh melanjutkan satu seri atau membuat seri baru yang catchy).
+- Nama seri yang sudah dipakai: [${recentSeries.join(' | ') || 'belum ada'}] (boleh lanjut satu seri atau buat seri baru yang catchy).
+
+ATURAN KONTINUITAS VISUAL (agar tidak lompat-lompat):
+- Pakai 2 LOKASI UTAMA saja (1 lokasi cerita seperti warung/kamar/kafe + 1 lokasi penjelasan "studio"). Tiap lokasi bertahan minimal 2 adegan berurutan sebelum pindah, jangan bolak-balik A-B-A.
+- Pakai 3-4 karakter inti sepanjang video (tokoh cerita + host + 1 penjahat/figuran). Maks 3 karakter per adegan. Posisi "slot" tokoh yang sama dipertahankan selama masih di lokasi yang sama.
+- Pose & emosi mengikuti isi kalimat (kaget -> shocked_alert + kaget; panik -> panic + takut; berhasil -> cheer + senang; mikir -> think + bingung; licik -> hands_hips + licik) dan jangan sama berturut-turut.
+- "speaker" = role yang menjadi fokus kalimat (mulutnya bergerak), harus ada di "cast" adegan itu; "narator" bila murni narasi.
+- Variasikan "shot" bertahap: hindari wide langsung ke close_up (selang dengan standard). close_up untuk emosi kuat, wide untuk lokasi baru, low_angle untuk penjahat.
 
 KOMPONEN VISUAL YANG TERSEDIA (WAJIB hanya memakai id dari daftar ini, supaya bisa dirender):
 LOKASI ("set"):
@@ -1117,12 +1126,7 @@ SLOT posisi: ${STORY_SLOTS.join(', ')} (kiri ke kanan)
 KAMERA ("shot"): ${STORY_SHOTS.join(', ')}
 BENDA 3D ("prop", opsional, boleh null): ${props}, atau pilih dari: ${VALID_PROPS.join(', ')}
 
-ATURAN VISUAL (gambar harus hidup, ekspresif, dan SESUAI adegan):
-- "set" harus cocok dengan lokasi yang disebut di narasi; ganti lokasi hanya saat cerita pindah tempat. Pakai minimal 3 lokasi berbeda sepanjang video. Adegan penjelasan inti boleh di "studio" dengan host.
-- "cast" 1-3 karakter per adegan, hanya tokoh yang sedang relevan. Pakai minimal 4 karakter berbeda sepanjang video (tokoh cerita + host + penjahat/figuran).
-- Pose & emosi tiap karakter HARUS mengikuti isi kalimat (kaget -> shocked_alert + kaget; dimarahi -> sad/takut; berhasil -> cheer + senang; mikir -> think + bingung; kejam -> hands_hips + licik). Hindari pose/emosi sama berturut-turut.
-- "speaker" = role karakter yang menjadi fokus kalimat itu (mulutnya bergerak), harus ada di "cast" adegan itu. Pakai "narator" jika murni narasi.
-- Variasikan "shot": close_up untuk emosi kuat, wide untuk lokasi baru, low_angle untuk penjahat/ancaman.
+- "set" harus cocok dengan lokasi yang disebut di narasi.
 
 ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
 {
@@ -1156,20 +1160,29 @@ ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
 
 function sanitizeCinematic(parsed, topicPick) {
   if (!parsed || !Array.isArray(parsed.scenes)) throw new Error('Format scenes cerita tidak valid.');
-  const base = parsed.scenes.filter((s) => s && typeof s.phonetic === 'string' && s.phonetic.trim().length > 0).slice(0, 14);
-  if (base.length < 6) throw new Error(`Adegan cerita terlalu sedikit (${base.length}, minimal 6).`);
+  const base = parsed.scenes
+    .map((s) => (s && typeof s.phonetic === 'string' ? { ...s, phonetic: cleanPhoneticForTts(s.phonetic) } : null))
+    .filter((s) => s && s.phonetic.length > 0)
+    .slice(0, 10);
+  if (base.length < 5) throw new Error(`Adegan cerita terlalu sedikit (${base.length}, minimal 5).`);
   const totalWords = base.reduce((a, s) => a + s.phonetic.trim().split(/\s+/).filter(Boolean).length, 0);
   if (totalWords > STORY_WORDS_MAX + 40) throw new Error(`Naskah cerita terlalu panjang (${totalWords} kata).`);
   if (totalWords < Math.round(STORY_WORDS_MIN * 0.75)) throw new Error(`Naskah cerita terlalu pendek (${totalWords} kata).`);
 
   let prevSet = 'studio';
+  const prevSets = [];
+  let prevShotId = 'standard';
+  const slotMemory = new Map();
   let prevProp = '';
   const usedSets = new Set();
   const usedRoles = new Set();
   const scenes = base.map((s, i) => {
     const isFirst = i === 0;
     const isLast = i === base.length - 1;
-    const set = STORY_SETS[s.set] ? s.set : prevSet;
+    let set = STORY_SETS[s.set] ? s.set : prevSet;
+    // cegah lokasi bolak-balik A -> B -> A
+    if (i >= 2 && set === prevSets[i - 2] && set !== prevSets[i - 1]) set = prevSets[i - 1];
+    prevSets[i] = set;
     prevSet = set;
     usedSets.add(set);
 
@@ -1184,14 +1197,18 @@ function sanitizeCinematic(parsed, topicPick) {
         emote: STORY_EMOTES.includes(c.emote) ? c.emote : undefined,
       }));
     if (!cast.length) cast = [{ role: 'host', pose: 'stand_explain', emotion: 'netral' }];
-    // hilangkan slot ganda; bila ada yang bentrok, serahkan ke penempatan otomatis
-    const seen = new Set();
-    cast = cast.map((c) => {
-      if (c.slot && seen.has(c.slot)) return { ...c, slot: undefined };
-      if (c.slot) seen.add(c.slot);
-      return c;
+    // posisi tokoh dijaga stabil: pakai slot yang sama untuk tokoh yang sama di lokasi yang sama
+    const layout = cast.length === 1 ? ['C'] : cast.length === 2 ? ['CL', 'CR'] : ['L', 'C', 'R'];
+    const taken = new Set();
+    cast.forEach((c) => {
+      const mem = slotMemory.get(`${set}:${c.role}`);
+      const pref = layout.includes(mem) ? mem : layout.includes(c.slot) ? c.slot : null;
+      if (pref && !taken.has(pref)) { c.slot = pref; taken.add(pref); } else c.slot = undefined;
     });
-    if (cast.some((c) => !c.slot)) cast = cast.map((c) => ({ ...c, slot: undefined }));
+    cast.forEach((c) => {
+      if (!c.slot) { c.slot = layout.find((x) => !taken.has(x)); taken.add(c.slot); }
+      slotMemory.set(`${set}:${c.role}`, c.slot);
+    });
     // penjahat selalu terlihat mengancam bila emosinya netral
     cast.forEach((c) => usedRoles.add(c.role));
 
@@ -1219,6 +1236,9 @@ function sanitizeCinematic(parsed, topicPick) {
 
     let shot = STORY_SHOTS.includes(s.shot) ? s.shot : 'standard';
     if (ui && shot === 'close_up') shot = 'standard';
+    // transisi kamera dihaluskan: wide <-> close_up langsung diganti standard
+    if ((prevShotId === 'close_up' && shot === 'wide') || (prevShotId === 'wide' && shot === 'close_up')) shot = 'standard';
+    prevShotId = shot;
 
     return {
       action: isFirst ? 'intro_hook' : isLast ? 'outro_cta' : 'explain',
@@ -1307,7 +1327,7 @@ async function generateScriptAndStoryboard() {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
-          temperature: 0.92,
+          temperature: 0.82,
         },
       });
 
@@ -1407,7 +1427,53 @@ function decodeInlineAudio(inlineData) {
   return { pcm: raw, sampleRate: rateMatch ? Number(rateMatch[1]) : 24000 };
 }
 
+// Buang label pembicara, arahan dalam kurung, markdown, dan emoji supaya TIDAK terbaca oleh TTS
+function cleanPhoneticForTts(raw) {
+  return String(raw || '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\*+([^*]+)\*+/g, '$1')
+    .replace(/[_`#~]+/g, ' ')
+    .replace(/[\p{Extended_Pictographic}]/gu, '')
+    .replace(/^\s*(narator|host|voiceover|vo|kak\s+infi|bu\s+[a-z]+|pak\s+[a-z]+|speaker\s*\d*)\s*:\s*/i, '')
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .replace(/[ \t]+([,.;!?])/g, '$1')
+    .replace(/([!?]){3,}/g, '?!')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .trim();
+}
+
+// Potong hening di awal/akhir potongan suara + fade tipis agar sambungan halus
+function trimSilencePcm(pcm, sampleRate, threshold = 0.008, padStartSec = 0.05, padEndSec = 0.1) {
+  const n = Math.floor(pcm.length / 2);
+  if (n < 200) return pcm;
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < n; i++) if (Math.abs(pcm.readInt16LE(i * 2) / 32768) >= threshold) { first = i; break; }
+  if (first === -1) return pcm;
+  for (let i = n - 1; i >= first; i--) if (Math.abs(pcm.readInt16LE(i * 2) / 32768) >= threshold) { last = i; break; }
+  const a = Math.max(0, first - Math.floor(sampleRate * padStartSec));
+  const b = Math.min(n, last + Math.floor(sampleRate * padEndSec));
+  return pcm.slice(a * 2, b * 2);
+}
+function fadePcmEdges(pcm, sampleRate, fadeSec = 0.015) {
+  const n = Math.floor(pcm.length / 2);
+  const f = Math.min(Math.floor(sampleRate * fadeSec), Math.floor(n / 4));
+  if (f < 4) return pcm;
+  const out = Buffer.from(pcm);
+  for (let i = 0; i < f; i++) {
+    const k = i / f;
+    out.writeInt16LE(Math.round(out.readInt16LE(i * 2) * k), i * 2);
+    const j = n - 1 - i;
+    out.writeInt16LE(Math.round(out.readInt16LE(j * 2) * k), j * 2);
+  }
+  return out;
+}
+
 function buildTtsText(text, emotion) {
+  text = cleanPhoneticForTts(text);
   if (!TTS_EXPRESSIVE) return text;
   const emo = EMOTION_STYLE[emotion];
   const style = TTS_STYLE.replace(/:/g, ',');
@@ -1426,8 +1492,9 @@ function normalizePcm(pcm, targetRms = 0.14, peakLimit = 0.92) {
   }
   const rms = Math.sqrt(sumSq / n);
   if (rms < 0.002 || peak < 0.002) return pcm;
-  const gain = Math.min(peakLimit / peak, targetRms / rms, 4);
-  if (Math.abs(gain - 1) < 0.03) return pcm;
+  const rawGain = Math.min(peakLimit / peak, targetRms / rms, 2.5);
+  const gain = 1 + (rawGain - 1) * 0.65; // lembut: bisikan tetap lebih pelan dari teriakan
+  if (Math.abs(gain - 1) < 0.04) return pcm;
   const out = Buffer.alloc(n * 2);
   for (let i = 0; i < n; i++) {
     const v = Math.max(-32768, Math.min(32767, Math.round(pcm.readInt16LE(i * 2) * gain)));
@@ -1514,20 +1581,21 @@ async function requestTts(text) {
 }
 
 async function requestTtsStyled(text, emotion) {
-  const plain = String(text || '');
-  if (!TTS_EXPRESSIVE) return requestTts(plain);
+  const plain = cleanPhoneticForTts(text);
+  const finish = (r) => ({ ...r, pcm: fadePcmEdges(trimSilencePcm(r.pcm, r.sampleRate), r.sampleRate) });
+  if (!TTS_EXPRESSIVE) return finish(await requestTts(plain));
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
   try {
-    const r = await requestTts(buildTtsText(plain, emotion));
+    const r = finish(await requestTts(buildTtsText(plain, emotion)));
     const dur = r.pcm.length / 2 / r.sampleRate;
-    const expected = words / loadWps();
-    if (dur / words > 0.8 || (words >= 8 && dur > expected * 1.4 + 1.2)) {
+    const expected = words / Math.max(2.1, loadWps());
+    if (dur > expected * 1.28 + 0.9 || dur / words > 0.62) {
       console.warn(`ℹ️ Instruksi gaya suara kemungkinan ikut terbaca (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`);
-      return await requestTts(plain);
+      return finish(await requestTts(plain));
     }
     return r;
   } catch (err) {
-    if (err.status === 400 || err.status === 404) return requestTts(plain);
+    if (err.status === 400 || err.status === 404) return finish(await requestTts(plain));
     throw err;
   }
 }
@@ -1574,7 +1642,7 @@ function applyDetectedSceneTimings(pcmBuffer, sampleRate, scenes) {
       if (gapStart === null) gapStart = win.time;
     } else if (gapStart !== null) {
       const gapDur = win.time - gapStart;
-      if (gapDur >= 0.28 && gapStart > 1.2 && win.time < totalSec - 1.0) {
+      if (gapDur >= 0.22 && gapStart > 1.2 && win.time < totalSec - 1.0) {
         silenceGaps.push({ mid: (gapStart + win.time) / 2, dur: gapDur });
       }
       gapStart = null;
@@ -1776,7 +1844,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     }
 
     {
-      const tot = chunks.reduce((a, c) => a + c.length / 2, 0) / sampleRate + 0.14 * (chunks.length - 1);
+      const tot = chunks.reduce((a, c) => a + c.length / 2, 0) / sampleRate + 0.26 * (chunks.length - 1);
       rawVoiceSec = tot;
       if (tot > VOICE_FIT_SEC + 0.5) {
         const ratio = Math.min(tot / VOICE_FIT_SEC, 99);
@@ -1785,7 +1853,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
         for (let i = 0; i < chunks.length; i++) chunks[i] = stretchPcm(chunks[i], sampleRate, ratio);
       }
     }
-    const gapBuf = Buffer.alloc(Math.floor(sampleRate * 0.14) * 2);
+    const gapBuf = Buffer.alloc(Math.floor(sampleRate * 0.26) * 2);
     const parts = [];
     let cursorSamples = 0;
     timedScenes = scenes.map((sc, idx) => {
@@ -1805,7 +1873,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     });
     pcmBuf = Buffer.concat(parts);
   } else {
-    const ttsScript = scenes.map((s) => s.phonetic.trim()).join('\n\n');
+    const ttsScript = scenes.map((s) => cleanPhoneticForTts(s.phonetic)).join('\n\n');
     const r = await requestTtsWithRetry(ttsScript, 2, '');
     pcmBuf = normalizePcm(r.pcm);
     sampleRate = r.sampleRate;

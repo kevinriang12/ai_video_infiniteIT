@@ -554,5 +554,19 @@
     "series": "Jebakan Wai Fai Kafe",
     "bizIdea": "Jasa setting dan audit keamanan Wi-Fi aman khusus kafe & UMKM",
     "createdAt": "2026-12-20T12:21:48.982Z"
+  },
+  {
+    "title": "Gara-Gara Salah Perintah, Hasil AI Bikin Bos Marah! 🤖🔥 #Shorts #DuniaAI #InfiniteIT",
+    "topic": "kenapa cara bertanya mengubah total kualitas jawaban AI",
+    "category": "DUNIA AI",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "cerita",
+    "hook": "Aris panik gara-gara hasil tulisan dari AI malah bikin bosnya marah besar!",
+    "actionSeq": "story:8",
+    "stageSeq": "kantor>studio",
+    "series": "Rahasia Perintah Pintar",
+    "bizIdea": "Jasa pembuat templat perintah (prompt) AI khusus untuk UMKM dan kreator konten.",
+    "createdAt": "2026-12-20T12:58:36.732Z"
   }
 ]

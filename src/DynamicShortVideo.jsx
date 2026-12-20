@@ -573,7 +573,8 @@ const MascotCharacter = ({
   const PANTS = lk.pants;
   const PB = POSES[pose] || POSES.stand_explain;
   const PA = POSES[prevPose] || PB;
-  const t = Math.min(1, Math.max(0, poseBlend));
+  const rawT = Math.min(1, Math.max(0, poseBlend));
+  const t = rawT * rawT * (3 - 2 * rawT);
   const mix = (a, b) => a + (b - a) * t;
   const mixArr = (a, b) => a.map((v, i) => mix(v, b[i]));
 
@@ -598,6 +599,13 @@ const MascotCharacter = ({
   const idleL = isTyping ? 0 : Math.sin(frame / 21) * 0.04;
   const idleR = isTyping ? 0 : Math.sin(frame / 21 + 1.7) * 0.04;
   const gesture = pose === 'stand_explain' || pose === 'present' ? Math.sin(frame * 0.2) * 0.06 + emph * 0.22 : 0;
+  // gestur bicara dua tangan (kiri-kanan tidak sama) supaya tidak kaku saat tokoh berbicara
+  const talkEnergy = isTalking ? 0.45 + Math.min(1, talkWave) * 0.55 + emph * 0.5 : 0;
+  const allowTalkArms = !isTyping && pose !== 'wave' && pose !== 'hold_phone' && pose !== 'panic' && pose !== 'cheer';
+  const tgl = allowTalkArms ? Math.sin(frame * 0.23) * 0.13 * talkEnergy : 0;
+  const tgr = allowTalkArms ? Math.sin(frame * 0.23 + 2.4) * 0.15 * talkEnergy : 0;
+  const tel = allowTalkArms ? -Math.abs(Math.sin(frame * 0.23 + 0.7)) * 0.25 * talkEnergy : 0;
+  const ter = allowTalkArms ? -Math.abs(Math.sin(frame * 0.23 + 3.0)) * 0.3 * talkEnergy : 0;
   const waveR = pose === 'wave' ? Math.sin(frame * 0.5) * 0.5 : 0;
   const shake = pose === 'panic' || pose === 'angry' ? Math.sin(frame * 1.7) * 0.05 : 0;
 
@@ -821,12 +829,12 @@ const MascotCharacter = ({
         )}
 
         {/* Lengan kiri */}
-        <group position={[-0.4, 0.3, 0.06]} rotation={[lShX + typeL + idleL, 0.12, lShZ + shake]}>
+        <group position={[-0.4, 0.3, 0.06]} rotation={[lShX + typeL + idleL + tgl, 0.12, lShZ + shake + tgl * 0.4]}>
           <mesh position={[0, -0.17, 0]}>
             <capsuleGeometry args={[0.12, 0.22, 6, 14]} />
             <meshStandardMaterial color={TOP} roughness={0.8} />
           </mesh>
-          <group position={[0, -0.34, 0]} rotation={[lElX - typeL * 0.6, 0, lElZ - 0.08]}>
+          <group position={[0, -0.34, 0]} rotation={[lElX - typeL * 0.6 + tel, 0, lElZ - 0.08]}>
             <mesh position={[0, -0.15, 0]}>
               <capsuleGeometry args={[0.105, 0.18, 6, 14]} />
               <meshStandardMaterial color={TOP} roughness={0.8} />
@@ -849,12 +857,12 @@ const MascotCharacter = ({
         </group>
 
         {/* Lengan kanan */}
-        <group position={[0.4, 0.3, 0.06]} rotation={[rShX + typeR + idleR, -0.12, rShZ + gesture + shake]}>
+        <group position={[0.4, 0.3, 0.06]} rotation={[rShX + typeR + idleR + tgr * 0.6, -0.12, rShZ + gesture + shake + tgr * 0.4]}>
           <mesh position={[0, -0.17, 0]}>
             <capsuleGeometry args={[0.12, 0.22, 6, 14]} />
             <meshStandardMaterial color={TOP} roughness={0.8} />
           </mesh>
-          <group position={[0, -0.34, 0]} rotation={[rElX - typeR * 0.6, 0, rElZ + 0.08 + waveR]}>
+          <group position={[0, -0.34, 0]} rotation={[rElX - typeR * 0.6 + ter, 0, rElZ + 0.08 + waveR]}>
             <mesh position={[0, -0.15, 0]}>
               <capsuleGeometry args={[0.105, 0.18, 6, 14]} />
               <meshStandardMaterial color={TOP} roughness={0.8} />
@@ -923,7 +931,7 @@ const MascotCharacter = ({
             const lookX = sd * 0.0 + Math.sin(frame / 41) * 0.008;
             return (
               <group key={`eye${sd}`} position={[sd * 0.16, 0.04, 0.4]}>
-                {(expr === 'proud' || expr === 'happy') && !(isTalking && talkWave > 0.5) ? (
+                {(expr === 'proud' || expr === 'happy') && !(isTalking && talkWave > 0.85) ? (
                   <mesh position={[0, -0.01, 0.02]} rotation={[0, 0, 0]}>
                     <torusGeometry args={[0.06, 0.016, 8, 14, Math.PI]} />
                     <meshStandardMaterial color="#1b1b22" />
@@ -967,11 +975,14 @@ const MascotCharacter = ({
             if (talking && lipData) {
               const o = Math.min(1, Math.max(0, talkWave));
               const w = Math.min(1, Math.max(0, mouthWide));
-              const sx = (0.72 + w * 0.95) * (1 - o * 0.12);
-              const sy = (0.08 + o * 1.3) * (1 - w * 0.28);
-              const showTeeth = o > 0.35 && w > 0.45;
+              const mScaleX = expr === 'happy' || expr === 'proud' ? 1.15 : expr === 'shock' || expr === 'scared' ? 0.82 : 1;
+              const mY = expr === 'sad' || expr === 'angry' || expr === 'worried' ? -0.025 : expr === 'happy' || expr === 'proud' ? 0.015 : 0;
+              const mTilt = expr === 'evil' ? 0.18 : expr === 'worried' || expr === 'confused' ? -0.1 : 0;
+              const sx = (0.72 + w * 0.95) * (1 - o * 0.12) * mScaleX;
+              const sy = (0.08 + o * 1.3) * (1 - w * 0.28) * (expr === 'shock' ? 1.18 : 1);
+              const showTeeth = (o > 0.35 && w > 0.45) || (o > 0.3 && (expr === 'angry' || expr === 'happy'));
               return (
-                <group position={[0, -0.2, 0.41]}>
+                <group position={[0, -0.2 + mY, 0.41]} rotation={[0, 0, mTilt]}>
                   <mesh scale={[sx, sy, 0.4]}>
                     <sphereGeometry args={[0.075, 16, 16]} />
                     <meshStandardMaterial color="#7f1d1d" />
@@ -2235,7 +2246,7 @@ const CAST_LOOKS = {
   cs: { skin: '#f0b48c', top: '#0ea5e9', collar: '#f8fafc', lanyard: '#0369a1', hairStyle: 'long', hair: '#1f1410', hoodie: false, pants: '#0f172a' },
 };
 const CAST_ROLE_IDS = Object.keys(CAST_LOOKS);
-const SLOT_X = { L: -0.85, CL: -0.46, C: 0, CR: 0.46, R: 0.85 };
+const SLOT_X = { L: -0.85, CL: -0.54, C: 0, CR: 0.54, R: 0.85 };
 
 function normalizeCast(rawCast) {
   const list = Array.isArray(rawCast) ? rawCast.slice(0, 4) : [];
@@ -2423,6 +2434,46 @@ const Plant = ({ p, s = 1, c = '#16a34a' }) => (
     ))}
   </group>
 );
+
+// Pengisi sisi kiri-kanan supaya ruangan terasa lega & penuh pada kamera lebar
+const SetFillers = ({ outdoor, wall, accent, setId }) => {
+  if (outdoor) {
+    return (
+      <group>
+        <Tree p={[-2.9, 0, -3.0]} s={1.3} c="#16a34a" />
+        <Tree p={[3.0, 0, -3.2]} s={1.2} c="#4ade80" />
+        {[-2.6, 2.7].map((x, i) => (
+          <group key={x} position={[x, FY, -1.9]}>
+            <PSp p={[0, 0.18, 0]} r={0.3} c="#15803d" m={0} />
+            <PSp p={[0.25, 0.14, 0.1]} r={0.22} c="#16a34a" m={0} />
+            <PSp p={[0.0, 0.34, 0.0]} r={0.06} c={['#f472b6', '#facc15'][i]} m={0} />
+          </group>
+        ))}
+        <Cloud p={[2.6, 3.4, -3.5]} s={1.0} />
+      </group>
+    );
+  }
+  const shelfC = shadeHex(wall, 0.72);
+  return (
+    <group>
+      {[-1, 1].map((sd) => (
+        <group key={sd} position={[sd * 2.75, 0, -3.3]}>
+          <PB p={[0, FY + 1.2, 0]} s={[0.9, 2.4, 0.4]} c={shelfC} m={0} r={0.8} />
+          {[0.35, 0.95, 1.55, 2.1].map((y, r) => (
+            <group key={y}>
+              <PB p={[0, FY + y, 0.2]} s={[0.84, 0.04, 0.12]} c={shadeHex(shelfC, 0.7)} m={0} />
+              {[-0.25, 0, 0.25].map((x, k) => (
+                <PB key={x} p={[x, FY + y + 0.14, 0.2]} s={[0.16, 0.24, 0.1]} c={['#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#a855f7', '#06b6d4'][(r * 3 + k + (sd > 0 ? 2 : 0)) % 6]} m={0} />
+              ))}
+            </group>
+          ))}
+        </group>
+      ))}
+      <PB p={[-1.5, 2.35, -3.58]} s={[0.55, 0.4, 0.03]} c={accent} m={0} />
+      <PB p={[1.6, 2.4, -3.58]} s={[0.4, 0.55, 0.03]} c="#fcd34d" m={0} />
+    </group>
+  );
+};
 
 const StorySet = ({ id, frame = 0, accent = '#38bdf8' }) => {
   const glow = 0.55 + Math.sin(frame / 20) * 0.1;
@@ -2727,7 +2778,7 @@ const StorySet = ({ id, frame = 0, accent = '#38bdf8' }) => {
 
 // ---- Kamera untuk mode cerita ----
 function storyCamFor(shot, progress, n, spX) {
-  const dist = n >= 3 ? 9.0 : n === 2 ? 7.1 : 6.3;
+  const dist = n >= 3 ? 8.0 : n === 2 ? 6.6 : 5.9;
   let cam = [0, 0.5, dist];
   let look = [0, -0.2, 0];
   const p = Math.min(1, Math.max(0, progress || 0));
@@ -2820,7 +2871,7 @@ const StoryScene3D = ({
     (beat2 ? interpolate(beatFrames, [0, 5, 12], [0.0, 0.2, 0], { extrapolateRight: 'clamp' }) : 0);
 
   return (
-    <ThreeCanvas width={1080} height={1920} camera={{ fov: 38 }}>
+    <ThreeCanvas width={1080} height={1920} camera={{ fov: 46 }}>
       <CameraRig pos={[camX, camY, camZ]} lookAt={[lookX, lookY, lookZ]} />
       <ambientLight intensity={outdoor ? 1.1 : 0.95} />
       <directionalLight position={[5, 11, 8]} intensity={1.35} color="#ffffff" />
@@ -2839,6 +2890,7 @@ const StoryScene3D = ({
       {!outdoor && <PB p={[0, FLOOR_Y + 0.12, -3.62]} s={[40, 0.24, 0.04]} c={shadeHex(theme.wall, 0.8)} m={0} />}
 
       <StorySet id={setId} frame={frame} accent={accent} />
+      <SetFillers outdoor={outdoor} wall={theme.wall} accent={accent} setId={setId} />
 
       {propName && (PROP_LABELS[propName] || propName === 'cube' || propName === 'phone') && (() => {
         const px = freeX !== undefined ? freeX : 0;

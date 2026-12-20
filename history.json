@@ -526,5 +526,19 @@
     "series": "Misteri Biometrik Dion",
     "bizIdea": "Jasa audit dan edukasi privasi keamanan gadget personal untuk kalangan profesional dan keluarga",
     "createdAt": "2026-12-19T21:59:39.169Z"
+  },
+  {
+    "title": "Sandi Rumit Malah Gampang Dibobol?! Ini Rahasianya 🔐💻 #KeamananSiber #Shorts",
+    "topic": "kenapa password panjang lebih kuat daripada password rumit",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "kontras",
+    "hook": "Akun kantor Rian langsung bobol cuma dalam hitungan detik, padahal sandinya penuh simbol super rumit!",
+    "actionSeq": "story:7",
+    "stageSeq": "kantor>studio",
+    "series": "Sandi Sakti Rian",
+    "bizIdea": "Jasa edukasi keamanan siber dasar dan perapian sandi akun untuk karyawan UMKM",
+    "createdAt": "2026-12-20T06:17:12.442Z"
   }
 ]

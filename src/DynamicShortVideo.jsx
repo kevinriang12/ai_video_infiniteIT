@@ -3047,7 +3047,7 @@ function storyCamFor(shot, progress, n, spX) {
   let look = [0, -0.2, 0];
   const p = Math.min(1, Math.max(0, progress || 0));
   if (shot === 'close_up') {
-    cam = [spX * 0.8, 0.5, dist * 0.7];
+    cam = [spX * 0.8, 0.5, dist * 0.84];
     look = [spX * 0.85, 0.0, 0];
   } else if (shot === 'wide') {
     cam = [0, 0.95, dist * 1.16];
@@ -3936,12 +3936,12 @@ function buildCaptionChunks(text) {
   for (const w of words) {
     cur.push(w);
     const len = cur.join(' ').length;
-    if (/[.,!?;:…]$/.test(w) || cur.length >= 3 || len >= 20) flush();
+    if (cur.length >= 5 || len >= 30 || (/[.,!?;:…]$/.test(w) && cur.length >= 3) || (/[.!?…]$/.test(w) && cur.length >= 2)) flush();
   }
   flush();
   // gabungkan potongan 1 kata pendek ke tetangganya
   for (let i = chunks.length - 1; i > 0; i--) {
-    if (chunks[i].length === 1 && chunks[i][0].length <= 4 && chunks[i - 1].length < 4) {
+    if (chunks[i].length <= 2 && chunks[i].join(' ').length <= 12 && chunks[i - 1].length < 5) {
       chunks[i - 1] = chunks[i - 1].concat(chunks[i]);
       chunks.splice(i, 1);
     }

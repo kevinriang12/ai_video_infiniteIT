@@ -540,5 +540,19 @@
     "series": "Sandi Sakti Rian",
     "bizIdea": "Jasa edukasi keamanan siber dasar dan perapian sandi akun untuk karyawan UMKM",
     "createdAt": "2026-12-20T06:17:12.442Z"
+  },
+  {
+    "title": "Awas Wi-Fi Kafe Palsu Nyadap HP Kamu! 📶🚨 #Shorts #InfiniteIT",
+    "topic": "Evil Twin: Wi-Fi palsu dengan nama persis sama dengan kafe",
+    "category": "WI-FI & JARINGAN",
+    "place": "modern_studio",
+    "arcId": "sebelum",
+    "hookId": "mitos",
+    "hook": "Nisa kaget banget, password akun sosial medianya mendadak berubah sendiri pas lagi di kafe!",
+    "actionSeq": "story:8",
+    "stageSeq": "kafe>studio",
+    "series": "Jebakan Wai Fai Kafe",
+    "bizIdea": "Jasa setting dan audit keamanan Wi-Fi aman khusus kafe & UMKM",
+    "createdAt": "2026-12-20T12:21:48.982Z"
   }
 ]

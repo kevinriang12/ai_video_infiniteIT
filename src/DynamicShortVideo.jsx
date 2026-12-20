@@ -253,15 +253,15 @@ const POSES = {
   point_side: { l: [-0.85, 0.62, -0.18, 0], r: [-0.22, -0.16, -0.35, 0], head: [0, -0.28, 0], expr: 'talk', lFinger: true },
   sit_typing: { l: [-0.82, 0.12, -0.78, 0], r: [-0.82, -0.08, -0.78, 0], head: [0.22, 0, 0], expr: 'talk' },
   hold_phone: { l: [-0.2, 0.15, -0.35, 0], r: [-0.92, -0.15, -1.12, 0], head: [0.16, 0, 0], expr: 'talk' },
-  think: { l: [-0.22, 0.12, -0.4, 0], r: [-2.25, -0.35, -1.95, 0], head: [0.05, 0.22, 0.12], expr: 'confused' },
+  think: { l: [-0.22, 0.12, -0.4, 0], r: [-2.05, -0.05, -2.15, 0.4], head: [0.05, 0.22, 0.12], expr: 'confused' },
   cheer: { l: [-2.6, -0.35, -0.25, 0], r: [-2.6, 0.35, -0.25, 0], head: [-0.08, 0, 0], expr: 'proud' },
   present: { l: [-0.35, -0.9, -0.3, 0], r: [-0.35, 0.9, -0.3, 0], head: [0, 0, 0], expr: 'talk' },
   shocked_alert: { l: [-0.95, 0.28, -0.82, 0], r: [-0.95, -0.28, -0.82, 0], head: [-0.05, 0, 0], expr: 'shock' },
   thumbs_up: { l: [0.0, -0.62, -0.2, 1.5], r: [-0.72, 0.3, -1.35, 0], head: [0, -0.12, 0.06], expr: 'proud', rThumb: true },
-  wave: { l: [-0.18, 0.14, -0.32, 0], r: [-2.5, -0.5, -0.55, 0], head: [0, -0.1, 0.05], expr: 'happy' },
+  wave: { l: [-0.18, 0.14, -0.32, 0], r: [-2.0, -0.2, -0.45, 0.1], head: [0, -0.1, 0.05], expr: 'happy' },
   sad: { l: [0.05, 0.1, -0.1, 0], r: [0.05, -0.1, -0.1, 0], head: [0.38, 0, 0], expr: 'sad' },
   angry: { l: [-0.8, 0.2, -1.55, 0], r: [-0.8, -0.2, -1.55, 0], head: [0.1, 0, 0], expr: 'angry' },
-  panic: { l: [-2.4, 0.7, -0.9, 0], r: [-2.4, -0.7, -0.9, 0], head: [-0.1, 0, 0], expr: 'scared' },
+  panic: { l: [-2.1, -0.8, -0.9, 0], r: [-2.1, 0.8, -0.9, 0], head: [-0.1, 0, 0], expr: 'scared' },
   hands_hips: { l: [-0.2, 0.75, -0.2, 0.0], r: [-0.2, -0.75, -0.2, 0.0], head: [0, 0, 0], expr: 'proud' },
 };
 
@@ -2244,9 +2244,20 @@ const CAST_LOOKS = {
   penipu: { skin: '#cf9a6c', top: '#1f2937', hat: 'cap', hatColor: '#1f2937', shades: true, facial: 'mustache', hairStyle: 'short', hair: '#0b0b10', hoodie: false, pants: '#111827', tie: '#facc15', collar: '#e5e7eb' },
   polisi: { skin: '#d9a074', top: '#1e3a8a', hat: 'cap', hatColor: '#1e3a8a', stripe: '#facc15', facial: 'mustache', hairStyle: 'short', hair: '#111111', hoodie: false, pants: '#172554' },
   cs: { skin: '#f0b48c', top: '#0ea5e9', collar: '#f8fafc', lanyard: '#0369a1', hairStyle: 'long', hair: '#1f1410', hoodie: false, pants: '#0f172a' },
+  // ---- 10 karakter tambahan (5 cewek, 5 cowok) ----
+  dewi: { skin: '#f2b78f', top: '#f43f5e', hairStyle: 'pony', hair: '#7c2d12', hoodie: true, pants: '#1e293b' },
+  rara: { skin: '#f0b48c', top: '#84cc16', dress: '#65a30d', hairStyle: 'long', hair: '#0b0b10', glasses: true, hoodie: false, pants: '#1f2937' },
+  maya: { skin: '#e8b08a', top: '#4338ca', collar: '#f8fafc', lanyard: '#f59e0b', hairStyle: 'bun', hair: '#1f1410', glasses: true, hoodie: false, pants: '#1e1b4b' },
+  nadia: { skin: '#eeb892', top: '#0d9488', hat: 'hijab', hatColor: '#f9a8d4', glasses: true, hairStyle: 'short', hoodie: false, pants: '#334155' },
+  putri: { skin: '#c68c64', top: '#8b5cf6', hat: 'cap', hatColor: '#facc15', hairStyle: 'pony', hair: '#92400e', hoodie: true, pants: '#111827' },
+  budi: { skin: '#cf9a6c', top: '#16a34a', hairStyle: 'bald', facial: 'beard', hair: '#1f1410', hoodie: false, pants: '#1f2937', bodyScale: 1.04 },
+  raka: { skin: '#f0b48c', top: '#dc2626', hairStyle: 'tufts', hair: '#0b0b10', hoodie: true, pants: '#0f172a' },
+  bima: { skin: '#b9855c', top: '#f8fafc', stripe: '#ef4444', hairStyle: 'short', hair: '#111111', facial: 'mustache', hoodie: false, pants: '#374151', bodyScale: 1.1 },
+  dimas: { skin: '#f2b78f', top: '#7c3aed', collar: '#ffffff', lanyard: '#22c55e', hairStyle: 'short', hair: '#2b1b12', glasses: true, hoodie: false, pants: '#27272a' },
+  eko: { skin: '#d9a074', top: '#7c2d12', collar: '#fde68a', hat: 'peci', hatColor: '#111827', facial: 'mustache', hairStyle: 'short', hair: '#111111', hoodie: false, pants: '#44403c' },
 };
 const CAST_ROLE_IDS = Object.keys(CAST_LOOKS);
-const SLOT_X = { L: -0.85, CL: -0.54, C: 0, CR: 0.54, R: 0.85 };
+const SLOT_X = { L: -0.98, CL: -0.66, C: 0, CR: 0.66, R: 0.98 };
 
 function normalizeCast(rawCast) {
   const list = Array.isArray(rawCast) ? rawCast.slice(0, 4) : [];
@@ -2256,11 +2267,15 @@ function normalizeCast(rawCast) {
   list.forEach((c, i) => {
     const role = CAST_LOOKS[c?.role] ? c.role : 'host';
     const slot = SLOT_X[c?.slot] !== undefined ? c.slot : auto[i] || 'C';
+    // pose yang melebarkan lengan diganti saat ramai, supaya tangan tidak menembus tokoh di sebelahnya
+    let pose = POSES[c?.pose] ? c.pose : 'stand_explain';
+    if (n >= 2 && pose === 'present') pose = 'stand_explain';
+    if (n >= 3 && pose === 'panic') pose = 'shocked_alert';
     out.push({
       role,
       slot,
-      x: SLOT_X[slot] * (n >= 3 ? 0.97 : 1),
-      pose: POSES[c?.pose] ? c.pose : 'stand_explain',
+      x: SLOT_X[slot] * (n >= 3 ? 0.93 : 1),
+      pose,
       emotion: c?.emotion ? String(c.emotion).toLowerCase() : null,
       emote: c?.emote ? String(c.emote).toLowerCase() : null,
     });
@@ -3138,7 +3153,7 @@ const StoryScene3D = ({
   const accent = theme.accent;
   const hasSeated = castNow.some((c) => c.pose === 'sit_typing');
   const propName = activeStep?.prop && !isOutro ? activeStep.prop : null;
-  const freeX = [-0.85, 0.85].find((x) => castNow.every((c) => Math.abs(c.x - x) > 0.7));
+  const freeX = [-1.0, 1.0].find((x) => castNow.every((c) => Math.abs(c.x - x) > 0.75));
   const popScale =
     1.0 + interpolate(elapsedFrames, [0, 14, 26], [-0.4, 0.06, 0], { extrapolateRight: 'clamp' });
 

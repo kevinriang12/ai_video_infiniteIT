@@ -582,5 +582,19 @@
     "series": "Rahasia Privasi Lia",
     "bizIdea": "Jasa konsultasi dan audit privasi perangkat pintar untuk masyarakat awam dan UMKM.",
     "createdAt": "2026-12-20T16:35:15.206Z"
+  },
+  {
+    "title": "HP Panas & Baterai Boros? Awas Disusupi Malware! 🚨🔋 #Shorts",
+    "topic": "tanda HP terinfeksi malware: baterai boros dan data bocor",
+    "category": "TIPS & TRIK",
+    "place": "modern_studio",
+    "arcId": "detektif",
+    "hookId": "bayangkan",
+    "hook": "HP Siska mendadak panas membara banget, padahal cuma didiamkan santai di atas meja paket!",
+    "actionSeq": "story:7",
+    "stageSeq": "toko_online>studio",
+    "series": "Kepanikan Toko Siska",
+    "bizIdea": "Jasa audit pembersihan malware dan optimasi keamanan HP untuk masyarakat sekitar.",
+    "createdAt": "2026-12-20T20:31:49.241Z"
   }
 ]

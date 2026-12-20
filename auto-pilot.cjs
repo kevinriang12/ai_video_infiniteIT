@@ -1167,7 +1167,7 @@ ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
 }`;
 }
 
-function sanitizeCinematic(parsed, topicPick) {
+function sanitizeCinematic(parsed, topicPick, recentSets = []) {
   if (!parsed || !Array.isArray(parsed.scenes)) throw new Error('Format scenes cerita tidak valid.');
   const base = parsed.scenes
     .map((s) => (s && typeof s.phonetic === 'string' ? { ...s, phonetic: cleanPhoneticForTts(s.phonetic) } : null))
@@ -1268,6 +1268,34 @@ function sanitizeCinematic(parsed, topicPick) {
       ui,
     };
   });
+  // ---- Penjaga variasi: pastikan ada lokasi kedua, tokoh pendukung, dan close-up tidak berlebihan ----
+  const pool = Object.keys(STORY_SETS).filter((k) => k !== 'studio');
+  const storySets = new Set(scenes.map((x) => x.set).filter((k) => k !== 'studio'));
+  if (storySets.size < 2 && scenes.length >= 6) {
+    const fresh = pool.filter((k) => !storySets.has(k) && !recentSets.includes(k));
+    const pick = fresh[Math.floor(Math.random() * fresh.length)] || pool.find((k) => !storySets.has(k));
+    const from = Math.ceil(scenes.length * 0.55);
+    const to = scenes.length - 2; // adegan terakhir tetap di lokasi penutup
+    for (let i = from; i < to; i++) if (scenes[i].set !== 'studio') scenes[i].set = pick;
+    scenes.forEach((x) => x.cast.forEach((c) => { /* slot tetap */ }));
+    console.log(`   ℹ️ Variasi lokasi: adegan ${from + 1}-${to} dipindah ke "${pick}".`);
+  }
+  const rolesNow = new Set(scenes.flatMap((x) => x.cast.map((c) => c.role)));
+  if (rolesNow.size < 3 && scenes.length >= 6) {
+    const support = ['penipu', 'pedagang', 'ibu', 'bapak', 'remaja_cewek', 'kurir', 'bos'].filter((rl) => !rolesNow.has(rl));
+    const extra = support[Math.floor(Math.random() * support.length)];
+    for (const i of [1, 2, Math.floor(scenes.length / 2)]) {
+      const sc = scenes[i];
+      if (!sc || sc.cast.length >= 3 || sc.cast.some((c) => c.role === extra)) continue;
+      const layout = sc.cast.length === 1 ? ['CL', 'CR'] : ['L', 'C', 'R'];
+      const taken = new Set(sc.cast.map((c) => c.slot));
+      sc.cast.forEach((c, k) => { c.slot = layout[k]; });
+      sc.cast.push({ role: extra, slot: layout[sc.cast.length], pose: 'think', emotion: 'bingung' });
+    }
+    console.log(`   ℹ️ Variasi tokoh: menambah "${extra}" sebagai tokoh pendukung.`);
+  }
+  let closeUps = 0;
+  scenes.forEach((x) => { if (x.shot === 'close_up' && ++closeUps > 2) x.shot = 'standard'; });
   if (usedSets.size < 2) console.warn('   ⚠️ Cerita hanya memakai 1 lokasi.');
 
   let title = String(parsed.youtubeTitle || `${topicPick.topic} #Shorts`).trim();
@@ -1330,9 +1358,10 @@ async function generateScriptAndStoryboard() {
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
       const sceneCount = 6 + Math.floor(Math.random() * 2);
+      const recentSetList = [...new Set(history.slice(-4).flatMap((h) => String(h.stageSeq || '').split('>')).filter((x) => STORY_SETS[x] && x !== 'studio'))];
       const plan = STORY_MODE ? [] : buildPlan(sceneCount, history);
       const prompt = STORY_MODE
-        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean), recentSets: [...new Set(history.slice(-4).flatMap((h) => String(h.stageSeq || '').split('>')).filter((x) => STORY_SETS[x] && x !== 'studio'))] })
+        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean), recentSets: recentSetList })
         : buildPrompt({ topicPick, arc, hookStyle, recentHooks: recentHooks.concat(rejectedHooks), plan, existingTitles });
 
       const data = await callGeminiWithFailover(TEXT_MODELS, {
@@ -1346,7 +1375,7 @@ async function generateScriptAndStoryboard() {
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) throw new Error('Respons naskah Gemini kosong.');
 
-      const story = STORY_MODE ? sanitizeCinematic(extractJson(rawText), topicPick) : sanitizeStory(extractJson(rawText), plan, topicPick);
+      const story = STORY_MODE ? sanitizeCinematic(extractJson(rawText), topicPick, recentSetList) : sanitizeStory(extractJson(rawText), plan, topicPick);
 
       if (existingTitles.length) {
         const ns = topicStems(`${story.youtubeTitle} ${story.scenes.slice(0, 2).map((x) => x.subtitle).join(' ')}`);

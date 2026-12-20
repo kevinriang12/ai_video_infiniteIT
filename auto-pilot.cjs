@@ -1072,7 +1072,12 @@ const STORY_SETS = {
   kafe: 'kafe (bar kopi, lampu gantung, meja)',
   toko_online: 'gudang toko online (rak paket, meja packing, ring light)',
   atm: 'bilik ATM/bank',
-  taman: 'taman kota (bangku, pohon, awan)',
+  taman: 'taman kota (bangku, pohon, kupu-kupu)',
+  pantai: 'pantai Bali (laut, pohon kelapa, payung)',
+  rooftop_malam: 'atap gedung malam hari (gemerlap kota, lampu neon)',
+  pasar: 'pasar tradisional (lapak buah, tenda warna-warni)',
+  kelas: 'ruang kelas/pelatihan (papan tulis, bangku, globe)',
+  sawah: 'sawah terasering & gunung (pondok, burung)',
   studio: 'studio polos (untuk penjelasan inti)',
 };
 const STORY_POSES = ['stand_explain', 'point_side', 'present', 'think', 'hold_phone', 'cheer', 'shocked_alert', 'thumbs_up', 'wave', 'sad', 'angry', 'panic', 'hands_hips', 'sit_typing'];
@@ -1080,9 +1085,10 @@ const STORY_EMOTIONS = ['netral', 'senang', 'bangga', 'kaget', 'takut', 'marah',
 const STORY_EMOTES = ['alert', 'question', 'sweat', 'anger', 'heart', 'sparkle', 'idea', 'coin', 'sad'];
 const STORY_SLOTS = ['L', 'CL', 'C', 'CR', 'R'];
 const STORY_SHOTS = ['standard', 'close_up', 'wide', 'low_angle', 'high_angle', 'orbit'];
+const STORY_WAKTU = ['pagi', 'siang', 'sore', 'malam'];
 const VOICE_MOODS = ['penasaran', 'kaget', 'serius', 'semangat', 'santai'];
 
-function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [] }) {
+function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [], recentSets = [] }) {
   const lines = (obj) => Object.entries(obj).map(([k, v]) => `  - ${k}: ${v}`).join('\n');
   const props = (topicPick.propsPool || VALID_PROPS).join(', ');
   return `Kamu adalah storyteller konten Shorts "INFINITE IT". Gaya ngomongnya santai, akrab, LISAN banget seperti ngobrol sama teman (bukan baca artikel, bukan kuliah). Ubah TOPIK di bawah menjadi MINI CERITA berkarakter yang mengalir mulus, emosinya naik-turun terasa, tidak lompat-lompat, memberi ilmu yang akurat, dan ditutup IDE BISNIS yang nyambung alami.
@@ -1108,7 +1114,9 @@ ATURAN SUARA ("phonetic") - PENTING AGAR TIDAK BOCOR/DIBACA SALAH:
 - Nama seri yang sudah dipakai: [${recentSeries.join(' | ') || 'belum ada'}] (boleh lanjut satu seri atau buat seri baru yang catchy).
 
 ATURAN KONTINUITAS VISUAL (agar tidak lompat-lompat):
-- Pakai 2 LOKASI UTAMA saja (1 lokasi cerita seperti warung/kamar/kafe + 1 lokasi penjelasan "studio"). Tiap lokasi bertahan minimal 2 adegan berurutan sebelum pindah, jangan bolak-balik A-B-A.
+- Pakai 2-3 LOKASI (lokasi cerita yang KREATIF & sesuai tema + boleh "studio" untuk penjelasan inti). Tiap lokasi bertahan minimal 2 adegan berurutan sebelum pindah, jangan bolak-balik A-B-A.
+- JANGAN membosankan: pilih lokasi yang paling cocok & tidak biasa untuk ceritanya (pantai, rooftop malam, pasar, sawah, kelas, kafe, dll). HINDARI lokasi yang sudah sering dipakai di video terakhir: [${recentSets.join(', ') || 'belum ada'}].
+- Isi "waktu" tiap adegan (pagi/siang/sore/malam) yang cocok dengan suasana cerita (misal malam untuk peretasan/kecemasan, pagi untuk awal, sore untuk akhir manis); ganti waktu hanya saat cerita berpindah waktu.
 - Pakai 3-4 karakter inti sepanjang video (tokoh cerita + host + 1 penjahat/figuran). Maks 3 karakter per adegan. Posisi "slot" tokoh yang sama dipertahankan selama masih di lokasi yang sama.
 - Pose & emosi mengikuti isi kalimat (kaget -> shocked_alert + kaget; panik -> panic + takut; berhasil -> cheer + senang; mikir -> think + bingung; licik -> hands_hips + licik) dan jangan sama berturut-turut.
 - "speaker" = role yang menjadi fokus kalimat (mulutnya bergerak), harus ada di "cast" adegan itu; "narator" bila murni narasi.
@@ -1148,6 +1156,7 @@ ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
    "highlight": "1-3 kata PERSIS ada di subtitle",
    "emosi": "salah satu: ${VOICE_MOODS.join(', ')} (nada suara)",
    "set": "id lokasi",
+   "waktu": "pagi|siang|sore|malam",
    "shot": "id kamera",
    "speaker": "role atau narator",
    "cast": [ { "role": "id", "slot": "L|CL|C|CR|R", "pose": "id pose", "emotion": "id emosi", "emote": "opsional" } ],
@@ -1172,6 +1181,7 @@ function sanitizeCinematic(parsed, topicPick) {
   let prevSet = 'studio';
   const prevSets = [];
   let prevShotId = 'standard';
+  let prevWaktuId = '';
   const slotMemory = new Map();
   let prevProp = '';
   const usedSets = new Set();
@@ -1239,12 +1249,14 @@ function sanitizeCinematic(parsed, topicPick) {
     // transisi kamera dihaluskan: wide <-> close_up langsung diganti standard
     if ((prevShotId === 'close_up' && shot === 'wide') || (prevShotId === 'wide' && shot === 'close_up')) shot = 'standard';
     prevShotId = shot;
+    prevWaktuId = STORY_WAKTU.includes(s.waktu) ? s.waktu : prevWaktuId;
 
     return {
       action: isFirst ? 'intro_hook' : isLast ? 'outro_cta' : 'explain',
       stage: 'presenter_stage',
       shot,
       set,
+      waktu: STORY_WAKTU.includes(s.waktu) ? s.waktu : (prevWaktuId || ''),
       speaker,
       cast,
       prop,
@@ -1320,7 +1332,7 @@ async function generateScriptAndStoryboard() {
       const sceneCount = 6 + Math.floor(Math.random() * 2);
       const plan = STORY_MODE ? [] : buildPlan(sceneCount, history);
       const prompt = STORY_MODE
-        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean) })
+        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean), recentSets: [...new Set(history.slice(-4).flatMap((h) => String(h.stageSeq || '').split('>')).filter((x) => STORY_SETS[x] && x !== 'studio'))] })
         : buildPrompt({ topicPick, arc, hookStyle, recentHooks: recentHooks.concat(rejectedHooks), plan, existingTitles });
 
       const data = await callGeminiWithFailover(TEXT_MODELS, {

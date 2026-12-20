@@ -1060,7 +1060,30 @@ const CAST_CATALOG = {
   penipu: 'Penipu (topi hitam, kacamata gelap, dasi kuning)',
   polisi: 'Petugas polisi',
   cs: 'Customer service/petugas bank (blazer biru)',
+  dewi: 'Dewi (CEWEK, rambut kuncir cokelat kemerahan, hoodie merah muda) - anak muda enerjik/pelaku UMKM',
+  rara: 'Rara (CEWEK, rambut panjang hitam, kacamata, dress hijau limau) - mahasiswi/pembeli online yang kritis',
+  maya: 'Maya (CEWEK, rambut sanggul, kacamata, blazer indigo + tanda pengenal) - analis/staf profesional',
+  nadia: 'Nadia (CEWEK, hijab pink, kacamata, atasan tosca) - guru/pengusaha online',
+  putri: 'Putri (CEWEK, topi kuning, hoodie ungu, kulit sawo matang) - remaja gaul/gamer',
+  budi: 'Budi (COWOK, botak berjanggut, kaos hijau) - tetangga/korban yang polos',
+  raka: 'Raka (COWOK, rambut jabrik, jaket merah) - mahasiswa/anak muda impulsif',
+  bima: 'Bima (COWOK, tubuh besar, kumis, kaos putih strip merah) - pemilik usaha/bapak tegas',
+  dimas: 'Dimas (COWOK, kacamata, kemeja ungu + tanda pengenal) - staf IT/teman yang paham teknologi',
+  eko: 'Eko (COWOK, peci hitam, kumis, baju batik cokelat) - warga/pedagang tradisional',
 };
+// Suara Gemini per karakter (Kak Infi = TTS_VOICE, default Puck). Nama suara yang tak dikenal otomatis jatuh ke suara utama.
+const VOICE_BY_ROLE = {
+  ibu: 'Sulafat', ibu_hijab: 'Vindemiatrix', bapak: 'Charon', kakek: 'Algenib', nenek: 'Gacrux', anak: 'Leda',
+  remaja_cewek: 'Aoede', remaja_cowok: 'Fenrir', bos: 'Orus', karyawan: 'Iapetus', pedagang: 'Rasalgethi', kurir: 'Umbriel',
+  hacker: 'Alnilam', penipu: 'Enceladus', polisi: 'Schedar', cs: 'Despina',
+  dewi: 'Laomedeia', rara: 'Autonoe', maya: 'Kore', nadia: 'Callirrhoe', putri: 'Pulcherrima',
+  budi: 'Sadaltager', raka: 'Achird', bima: 'Zubenelgenubi', dimas: 'Sadachbia', eko: 'Algieba',
+};
+const VOICE_MULTI = String(process.env.VOICE_MULTI || 'true').toLowerCase() !== 'false';
+function voiceForSpeaker(role) {
+  if (!VOICE_MULTI || !role || role === 'host' || role === 'narator') return TTS_VOICE;
+  return VOICE_BY_ROLE[role] || TTS_VOICE;
+}
 const CAST_ROLES = Object.keys(CAST_CATALOG);
 const STORY_SETS = {
   ruang_tamu: 'ruang tamu rumah (sofa, TV, tanaman)',
@@ -1120,6 +1143,7 @@ ATURAN KONTINUITAS VISUAL (agar tidak lompat-lompat):
 - Pakai 3-4 karakter inti sepanjang video (tokoh cerita + host + 1 penjahat/figuran). Maks 3 karakter per adegan. Posisi "slot" tokoh yang sama dipertahankan selama masih di lokasi yang sama.
 - Pose & emosi mengikuti isi kalimat (kaget -> shocked_alert + kaget; panik -> panic + takut; berhasil -> cheer + senang; mikir -> think + bingung; licik -> hands_hips + licik) dan jangan sama berturut-turut.
 - "speaker" = role yang menjadi fokus kalimat (mulutnya bergerak), harus ada di "cast" adegan itu; "narator" bila murni narasi.
+- SUARA BEDA TIAP TOKOH: bila speaker BUKAN "host"/"narator", kalimat adegan itu adalah UCAPAN LANGSUNG tokoh tersebut dari sudut pandang orang pertama (aku/saya/gue, contoh: Lho, kok baterai HP-ku bocor terus?!), tanpa menyebut namanya sendiri dan tanpa narasi "dia/mereka". Narasi cerita & penjelasan teknis dibawakan "host" atau "narator". Gunakan 2-4 adegan ucapan tokoh (mis. hook, saat panik, saat lega) dan sisanya narasi. Pilih karakter yang cocok dengan perannya (cewek/cowok sesuai deskripsi) dan pakai banyak tokoh berbeda, jangan itu-itu saja.
 - Variasikan "shot" bertahap: hindari wide langsung ke close_up (selang dengan standard). close_up untuk emosi kuat, wide untuk lokasi baru, low_angle untuk penjahat.
 
 KOMPONEN VISUAL YANG TERSEDIA (WAJIB hanya memakai id dari daftar ini, supaya bisa dirender):
@@ -1282,7 +1306,7 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
   }
   const rolesNow = new Set(scenes.flatMap((x) => x.cast.map((c) => c.role)));
   if (rolesNow.size < 3 && scenes.length >= 6) {
-    const support = ['penipu', 'pedagang', 'ibu', 'bapak', 'remaja_cewek', 'kurir', 'bos'].filter((rl) => !rolesNow.has(rl));
+    const support = ['penipu', 'pedagang', 'ibu', 'bapak', 'remaja_cewek', 'kurir', 'bos', 'dewi', 'rara', 'maya', 'nadia', 'putri', 'budi', 'raka', 'bima', 'dimas', 'eko'].filter((rl) => !rolesNow.has(rl));
     const extra = support[Math.floor(Math.random() * support.length)];
     for (const i of [1, 2, Math.floor(scenes.length / 2)]) {
       const sc = scenes[i];
@@ -1599,20 +1623,29 @@ function stretchPcm(pcm, sampleRate, ratio) {
 const VOICE_FIT_SEC = Number(process.env.VOICE_FIT_SEC) > 0 ? Number(process.env.VOICE_FIT_SEC) : Infinity;
 const VOICE_MAX_STRETCH = Number(process.env.VOICE_MAX_STRETCH) || 1.2;
 
-async function requestTts(text) {
-  const json = await callGeminiWithFailover(
+async function requestTts(text, voice = TTS_VOICE) {
+  let json;
+  try {
+  json = await callGeminiWithFailover(
     TTS_MODELS,
     {
       contents: [{ parts: [{ text }] }],
       generationConfig: {
         responseModalities: ['AUDIO'],
         speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } },
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
         },
       },
     },
     120000
   );
+  } catch (err) {
+    if (voice !== TTS_VOICE && (err.status === 400 || err.status === 404)) {
+      console.warn(`   ⚠️ Suara "${voice}" ditolak, memakai "${TTS_VOICE}".`);
+      return requestTts(text, TTS_VOICE);
+    }
+    throw err;
+  }
 
   const inlineData = json?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
   if (!inlineData || !inlineData.data) {
@@ -1621,31 +1654,31 @@ async function requestTts(text) {
   return decodeInlineAudio(inlineData);
 }
 
-async function requestTtsStyled(text, emotion) {
+async function requestTtsStyled(text, emotion, voice = TTS_VOICE) {
   const plain = cleanPhoneticForTts(text);
   const finish = (r) => ({ ...r, pcm: fadePcmEdges(trimSilencePcm(r.pcm, r.sampleRate), r.sampleRate) });
-  if (!TTS_EXPRESSIVE) return finish(await requestTts(plain));
+  if (!TTS_EXPRESSIVE) return finish(await requestTts(plain, voice));
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
   try {
-    const r = finish(await requestTts(buildTtsText(plain, emotion)));
+    const r = finish(await requestTts(buildTtsText(plain, emotion), voice));
     const dur = r.pcm.length / 2 / r.sampleRate;
     const expected = words / Math.max(2.1, loadWps());
     if (dur > expected * 1.28 + 0.9 || dur / words > 0.62) {
       console.warn(`ℹ️ Instruksi gaya suara kemungkinan ikut terbaca (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`);
-      return finish(await requestTts(plain));
+      return finish(await requestTts(plain, voice));
     }
     return r;
   } catch (err) {
-    if (err.status === 400 || err.status === 404) return finish(await requestTts(plain));
+    if (err.status === 400 || err.status === 404) return finish(await requestTts(plain, voice));
     throw err;
   }
 }
 
-async function requestTtsWithRetry(text, tries = 2, emotion = '') {
+async function requestTtsWithRetry(text, tries = 2, emotion = '', voice = TTS_VOICE) {
   let lastErr = null;
   for (let i = 0; i < tries; i++) {
     try {
-      return await requestTtsStyled(text, emotion);
+      return await requestTtsStyled(text, emotion, voice);
     } catch (err) {
       lastErr = err;
       await sleep(4000);
@@ -1913,6 +1946,46 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
       };
     });
     pcmBuf = Buffer.concat(parts);
+  } else if (VOICE_MULTI && new Set(scenes.map((s) => voiceForSpeaker(s.speaker))).size > 1) {
+    // Kelompokkan adegan berurutan yang suaranya sama -> 1 panggilan TTS per kelompok (tetap aman dari kebocoran).
+    const groups = [];
+    scenes.forEach((sc) => {
+      const v = voiceForSpeaker(sc.speaker);
+      const g = groups[groups.length - 1];
+      if (g && g.voice === v) g.scenes.push(sc);
+      else groups.push({ voice: v, scenes: [sc] });
+    });
+    console.log(`   🎭 Multi-suara: ${groups.length} bagian, ${new Set(groups.map((g) => g.voice)).size} suara berbeda.`);
+    const gapSamples = Math.floor(24000 * 0.26);
+    const parts = [];
+    timedScenes = [];
+    let cursor = 0; // dalam sampel
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi];
+      console.log(`   • TTS bagian ${gi + 1}/${groups.length} (${g.voice}, ${g.scenes.length} adegan)...`);
+      const r = await requestTtsWithRetry(g.scenes.map((s) => cleanPhoneticForTts(s.phonetic)).join('\n\n'), 2, '', g.voice);
+      sampleRate = r.sampleRate;
+      const pcm = normalizePcm(r.pcm);
+      const gDur = pcm.length / 2 / sampleRate;
+      const base = cursor / sampleRate;
+      const local = g.scenes.length === 1
+        ? [{ ...g.scenes[0], start: 0, end: Number(gDur.toFixed(2)) }]
+        : applyDetectedSceneTimings(pcm, sampleRate, g.scenes);
+      const lastG = gi === groups.length - 1;
+      local.forEach((sc, k) => {
+        const isEnd = k === local.length - 1;
+        timedScenes.push({ ...sc, start: Number((base + sc.start).toFixed(2)), end: Number((base + sc.end + (isEnd && !lastG ? 0.26 : 0)).toFixed(2)) });
+      });
+      parts.push(pcm);
+      cursor += pcm.length / 2;
+      if (!lastG) {
+        parts.push(Buffer.alloc(Math.floor(sampleRate * 0.26) * 2));
+        cursor += Math.floor(sampleRate * 0.26);
+      }
+      if (!lastG) await sleep(1000);
+    }
+    pcmBuf = Buffer.concat(parts);
+    rawVoiceSec = pcmBuf.length / 2 / sampleRate;
   } else {
     const ttsScript = scenes.map((s) => cleanPhoneticForTts(s.phonetic)).join('\n\n');
     const r = await requestTtsWithRetry(ttsScript, 2, '');

@@ -585,10 +585,10 @@ const MascotCharacter = ({
 
   const breatheY = Math.sin(frame / 12) * 0.012;
   const breatheScale = 1 + Math.sin(frame / 12) * 0.012;
-  const jumpY = pose === 'cheer' || isShocked ? Math.abs(Math.sin(frame * 0.35)) * 0.07 : 0;
+  const jumpY = pose === 'cheer' ? (Math.sin(frame * 0.16) * 0.5 + 0.5) * 0.03 : 0;
   // squash & stretch saat berganti pose dan saat menekankan kata
-  const transitionPop = Math.sin(t * Math.PI) * 0.045;
-  const talkBeat = isTalking ? talkWave * 0.018 + emph * 0.03 : 0;
+  const transitionPop = Math.sin(t * Math.PI) * 0.012;
+  const talkBeat = isTalking ? talkWave * 0.008 + emph * 0.012 : 0;
   const squash = 1 - transitionPop - talkBeat;
   const stretch = 1 + transitionPop * 0.6 + talkBeat * 0.5;
   const sway = Math.sin(frame / 38) * 0.025;
@@ -2435,6 +2435,277 @@ const Plant = ({ p, s = 1, c = '#16a34a' }) => (
   </group>
 );
 
+// ---------------------------------------------------------------------------
+// LINGKUNGAN KREATIF: waktu (pagi/siang/sore/malam), langit, awan bergerak, bokeh,
+// lokasi tambahan, dan elemen yang bergerak (mobil lewat, burung, uap kopi, kupu-kupu, ombak)
+// ---------------------------------------------------------------------------
+function hueShift(hex, deg) {
+  const h = String(hex || '#888888').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  let r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  let hh = 0, s = 0; const l = (mx + mn) / 2;
+  if (mx !== mn) {
+    const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh /= 6;
+  }
+  hh = (hh + deg / 360 + 1) % 1;
+  const f = (p, q, t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const to = (v) => Math.round(v * 255).toString(16).padStart(2, '0');
+  return s === 0 ? hex : '#' + to(f(p, q, hh + 1 / 3)) + to(f(p, q, hh)) + to(f(p, q, hh - 1 / 3));
+}
+
+const TOD = {
+  pagi: { sky: '#bfe6ff', amb: 1.0, tint: '#fff4d6', body: 'sun', bodyC: '#fff3b0', bodyP: [-1.7, 2.2], dark: 1.0 },
+  siang: { sky: '#7cc8ff', amb: 1.1, tint: '#ffffff', body: 'sun', bodyC: '#fde047', bodyP: [1.4, 3.0], dark: 1.0 },
+  sore: { sky: '#fdba74', amb: 0.95, tint: '#ffcf9f', body: 'sun', bodyC: '#fb923c', bodyP: [1.6, 1.3], dark: 0.92 },
+  malam: { sky: '#101a46', amb: 0.9, tint: '#c7d2fe', body: 'moon', bodyC: '#f1f5f9', bodyP: [-1.5, 2.8], dark: 0.7 },
+};
+
+const SkyBody = ({ tod, frame }) => {
+  if (tod.body === 'moon') {
+    return (
+      <group>
+        <mesh position={[tod.bodyP[0], tod.bodyP[1], -3.45]}><sphereGeometry args={[0.34, 20, 20]} /><meshStandardMaterial color={tod.bodyC} emissive={tod.bodyC} emissiveIntensity={0.8} /></mesh>
+        <mesh position={[tod.bodyP[0] + 0.12, tod.bodyP[1] + 0.06, -3.35]}><sphereGeometry args={[0.3, 20, 20]} /><meshStandardMaterial color={tod.sky} /></mesh>
+        {Array.from({ length: 16 }, (_, i) => {
+          const x = ((i * 1.37) % 6) - 3; const y = 1.2 + ((i * 0.83) % 2.4);
+          return <mesh key={i} position={[x, y, -3.5]}><sphereGeometry args={[0.025, 6, 6]} /><meshStandardMaterial color="#fef9c3" emissive="#fef9c3" emissiveIntensity={0.4 + 0.6 * Math.abs(Math.sin(frame / 20 + i))} /></mesh>;
+        })}
+      </group>
+    );
+  }
+  return (
+    <group position={[tod.bodyP[0], tod.bodyP[1], -3.45]}>
+      <mesh><sphereGeometry args={[0.36, 24, 24]} /><meshStandardMaterial color={tod.bodyC} emissive={tod.bodyC} emissiveIntensity={0.95} /></mesh>
+      <mesh rotation={[0, 0, frame * 0.004]}>
+        <torusGeometry args={[0.55, 0.015, 6, 40]} /><meshStandardMaterial color={tod.bodyC} emissive={tod.bodyC} emissiveIntensity={0.6} transparent opacity={0.5} />
+      </mesh>
+    </group>
+  );
+};
+
+const DriftClouds = ({ frame, night }) => (
+  <group>
+    {[[-2.8, 2.9, 1.1, 0.012], [0.2, 3.4, 0.9, 0.008], [2.2, 2.6, 1.3, 0.016], [-1.0, 3.7, 0.8, 0.01]].map(([x, y, s, sp], i) => {
+      const xx = ((x + 4 + frame * sp) % 9) - 4.5;
+      return (
+        <group key={i} position={[xx, y, -3.4]} scale={s}>
+          {[[0, 0, 0.3], [0.3, -0.04, 0.24], [-0.3, -0.05, 0.22]].map(([cx, cy, r], k) => (
+            <mesh key={k} position={[cx, cy, 0]}><sphereGeometry args={[r, 12, 12]} /><meshStandardMaterial color={night ? '#334155' : '#ffffff'} roughness={1} /></mesh>
+          ))}
+        </group>
+      );
+    })}
+  </group>
+);
+
+// lingkaran cahaya (bokeh) melayang pelan di depan dinding supaya latar tidak mati
+const Bokeh = ({ frame, color = '#ffffff', seed = 0, z = -3.45 }) => (
+  <group>
+    {Array.from({ length: 9 }, (_, i) => {
+      const a = i * 2.1 + seed;
+      const x = Math.sin(a * 1.7) * 2.4 + Math.sin(frame / (90 + i * 13) + a) * 0.25;
+      const y = 0.4 + ((Math.cos(a * 1.3) + 1) * 1.3) + Math.sin(frame / (70 + i * 9) + a) * 0.18;
+      return (
+        <mesh key={i} position={[x, y, z]}>
+          <circleGeometry args={[0.16 + (i % 3) * 0.1, 24]} />
+          <meshBasicMaterial color={color} transparent opacity={0.1 + (i % 3) * 0.04} />
+        </mesh>
+      );
+    })}
+  </group>
+);
+
+const Car = ({ x, z = -1.0, c = '#ef4444', dir = 1 }) => (
+  <group position={[x, FY, z]} rotation={[0, dir > 0 ? 0 : Math.PI, 0]}>
+    <PB p={[0, 0.3, 0]} s={[1.3, 0.34, 0.56]} c={c} m={0.3} r={0.4} />
+    <PB p={[-0.05, 0.56, 0]} s={[0.7, 0.26, 0.5]} c={c} m={0.3} r={0.4} />
+    <PB p={[-0.05, 0.57, 0]} s={[0.62, 0.18, 0.52]} c="#bae6fd" m={0.5} r={0.1} />
+    {[-0.42, 0.42].map((wx) => [-0.28, 0.28].map((wz) => (<PCy key={`${wx}${wz}`} p={[wx, 0.14, wz]} a={[0.14, 0.14, 0.1, 14]} c="#111827" rot={[Math.PI / 2, 0, 0]} />)))}
+    <PSp p={[0.66, 0.32, 0.18]} r={0.05} c="#fef08a" e="#fef08a" ei={1} />
+    <PSp p={[0.66, 0.32, -0.18]} r={0.05} c="#fef08a" e="#fef08a" ei={1} />
+  </group>
+);
+const Bird = ({ x, y, frame, ph = 0 }) => {
+  const fl = Math.sin(frame * 0.5 + ph) * 0.6;
+  return (
+    <group position={[x, y, -3.3]}>
+      <PB p={[-0.07, 0, 0]} s={[0.16, 0.025, 0.04]} c="#1f2937" m={0} rot={[0, 0, fl]} />
+      <PB p={[0.07, 0, 0]} s={[0.16, 0.025, 0.04]} c="#1f2937" m={0} rot={[0, 0, -fl]} />
+    </group>
+  );
+};
+
+// elemen bergerak untuk lokasi lama
+const SetMotion = ({ id, frame, outdoor, night }) => {
+  if (id === 'jalan') {
+    const x1 = ((frame * 0.045) % 9) - 4.5;
+    const x2 = 4.5 - ((frame * 0.03 + 3) % 9);
+    return (<group><Car x={x1} c="#f97316" dir={1} z={-1.15} /><Car x={x2} c="#3b82f6" dir={-1} z={-0.35} /><Bird x={((frame * 0.02) % 7) - 3.5} y={3.0} frame={frame} /><Bird x={((frame * 0.02 + 1.2) % 7) - 3.2} y={3.3} frame={frame} ph={1.5} /></group>);
+  }
+  if (id === 'rumah_luar' || id === 'taman') {
+    return (
+      <group>
+        <Bird x={((frame * 0.017) % 7) - 3.5} y={3.1} frame={frame} />
+        <Bird x={((frame * 0.017 + 1.0) % 7) - 3.3} y={2.8} frame={frame} ph={2} />
+        {Array.from({ length: 3 }, (_, i) => {
+          const a = frame / 25 + i * 2.2;
+          return (
+            <group key={i} position={[-1.3 + Math.cos(a) * 0.8 + i * 1.0, FY + 0.9 + Math.sin(a * 1.3) * 0.25, -0.9 + Math.sin(a) * 0.3]}>
+              <PB p={[-0.04, 0, 0]} s={[0.07, 0.07, 0.005]} c={['#f472b6', '#fbbf24', '#60a5fa'][i]} m={0} rot={[0, Math.sin(frame * 0.7 + i) * 0.9, 0]} />
+              <PB p={[0.04, 0, 0]} s={[0.07, 0.07, 0.005]} c={['#f472b6', '#fbbf24', '#60a5fa'][i]} m={0} rot={[0, -Math.sin(frame * 0.7 + i) * 0.9, 0]} />
+            </group>
+          );
+        })}
+      </group>
+    );
+  }
+  if (id === 'kafe') {
+    return (
+      <group>
+        {[0.2, 0.55, 0.9].map((x, i) => [0, 1, 2].map((k) => {
+          const ph = ((frame * 0.012 + k / 3 + i * 0.3) % 1);
+          return <mesh key={`${i}${k}`} position={[-0.0 + x, FY + 1.5 + ph * 0.6, -2.9]} scale={0.6 + ph}><sphereGeometry args={[0.05, 8, 8]} /><meshStandardMaterial color="#ffffff" transparent opacity={0.45 * (1 - ph)} /></mesh>;
+        }))}
+      </group>
+    );
+  }
+  if (id === 'kantor') {
+    return (
+      <group>
+        <PB p={[1.4 + Math.sin(frame * 0.02) * 0.0, 2.4, -3.45]} s={[0.025, 0.15, 0.01]} c="#ef4444" m={0} rot={[0, 0, -frame * 0.02]} />
+        <PB p={[-0.2, 0.9, -3.5]} s={[1.9, 0.03, 0.01]} c="#22c55e" m={0} />
+      </group>
+    );
+  }
+  if (id === 'ruang_tamu') {
+    const hue = (frame * 1.2) % 360;
+    return <PB p={[1.0, FY + 1.1, -3.0]} s={[1.38, 0.7, 0.005]} c="#0f172a" e={`hsl(${hue},70%,50%)`} ei={0.55} />;
+  }
+  return null;
+};
+
+const NEW_SET_THEMES = {
+  pantai: { floor: '#f3d9a4', wall: '#7cc8ff', accent: '#06b6d4', outdoor: true, tod: 'sore' },
+  rooftop_malam: { floor: '#334155', wall: '#101a46', accent: '#ec4899', outdoor: true, tod: 'malam' },
+  pasar: { floor: '#a8a29e', wall: '#fde68a', accent: '#f97316' },
+  kelas: { floor: '#d6b98c', wall: '#d9f99d', accent: '#16a34a' },
+  sawah: { floor: '#86efac', wall: '#bfe6ff', accent: '#65a30d', outdoor: true },
+};
+
+const NewSet = ({ id, frame, accent }) => {
+  if (id === 'pantai') {
+    return (
+      <group>
+        <PB p={[0, FY + 0.01, -2.3]} s={[16, 0.02, 3.6]} c="#22b8cf" m={0.2} r={0.3} />
+        {[0, 1, 2, 3].map((i) => (<PB key={i} p={[((frame * 0.012 + i * 2.2) % 9) - 4.5, FY + 0.03, -1.0 - i * 0.35]} s={[1.6, 0.02, 0.07]} c="#e0f7fa" m={0} />))}
+        {[[-2.4, -3.0, 0.2], [2.6, -3.2, -0.2]].map(([x, z, tilt], i) => (
+          <group key={i} position={[x, FY, z]} rotation={[0, 0, tilt]}>
+            <PCy p={[0, 1.3, 0]} a={[0.08, 0.14, 2.6, 10]} c="#92400e" />
+            {[0, 1, 2, 3, 4, 5].map((k) => (
+              <PB key={k} p={[Math.cos(k * 1.05) * 0.55, 2.65 - Math.abs(Math.sin(k * 1.05)) * 0.12, Math.sin(k * 1.05) * 0.55]} s={[1.1, 0.04, 0.28]} c="#16a34a" m={0} rot={[0, -k * 1.05, -0.35 + Math.sin(frame / 30 + k) * 0.05]} />
+            ))}
+          </group>
+        ))}
+        <group position={[1.5, FY, -1.4]}>
+          <PCy p={[0, 0.8, 0]} a={[0.025, 0.025, 1.6, 6]} c="#f8fafc" />
+          <mesh position={[0, 1.6, 0]}><coneGeometry args={[0.8, 0.35, 16]} /><meshStandardMaterial color="#ef4444" /></mesh>
+          <mesh position={[0, 1.6, 0]} rotation={[0, 0.5, 0]}><coneGeometry args={[0.805, 0.34, 4]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+        </group>
+        <group position={[-1.5, FY, -1.2]} rotation={[0, 0.5, 0]}>
+          <PB p={[0, 0.25, 0]} s={[0.5, 0.06, 0.9]} c="#f59e0b" m={0} rot={[0.2, 0, 0]} />
+          <PB p={[0, 0.5, -0.42]} s={[0.5, 0.5, 0.06]} c="#f59e0b" m={0} rot={[-0.3, 0, 0]} />
+        </group>
+        <PB p={[2.6, FY + 0.5, -0.8]} s={[0.1, 1.0, 0.04]} c="#06b6d4" m={0.3} rot={[0, 0, 0.12]} />
+      </group>
+    );
+  }
+  if (id === 'rooftop_malam') {
+    return (
+      <group>
+        {[[-3, 1.8, 1.0], [-2, 2.8, 0.9], [-0.9, 2.2, 1.1], [0.4, 3.4, 0.9], [1.5, 2.4, 1.2], [2.8, 3.0, 1.0]].map(([x, h, w], i) => (
+          <group key={i} position={[x, FY + h * 0.5 + 0.5, -3.4]}>
+            <PB s={[w, h, 0.5]} c={['#1e293b', '#172554', '#1f2937', '#312e81'][i % 4]} m={0.2} />
+            {[0, 1, 2, 3, 4].map((r) => [-0.25, 0.25].map((dx, k) => (
+              <PB key={`${r}${k}`} p={[dx * w, -h / 2 + 0.3 + r * 0.45, 0.26]} s={[0.12, 0.16, 0.01]} c="#fde047" e="#fde047" ei={Math.sin(frame / 40 + i + r * 1.7 + k * 3) > -0.2 ? 0.8 : 0.05} m={0} />
+            )))}
+          </group>
+        ))}
+        <PB p={[-2.2, 1.9, -3.0]} s={[1.0, 0.25, 0.05]} c="#ec4899" e="#ec4899" ei={0.5 + 0.5 * Math.abs(Math.sin(frame / 12))} m={0} />
+        <PB p={[2.3, 1.4, -3.0]} s={[0.7, 0.25, 0.05]} c="#22d3ee" e="#22d3ee" ei={0.8} m={0} />
+        <PB p={[0, FY + 0.5, -1.5]} s={[8, 0.05, 0.05]} c="#94a3b8" />
+        {[-3, -1.5, 0, 1.5, 3].map((x) => (<PB key={x} p={[x, FY + 0.25, -1.5]} s={[0.05, 0.5, 0.05]} c="#94a3b8" />))}
+        {Array.from({ length: 12 }, (_, i) => (<PSp key={i} p={[-3 + i * 0.55, 1.4 + Math.sin(i * 0.9) * 0.25, -1.2]} r={0.055} c="#fde68a" e="#fde68a" ei={0.9} />))}
+      </group>
+    );
+  }
+  if (id === 'pasar') {
+    const aw = ['#ef4444', '#22c55e', '#3b82f6', '#f59e0b'];
+    return (
+      <group>
+        {[-1.6, 0, 1.6].map((x, i) => (
+          <group key={i} position={[x, 0, -2.8]}>
+            <PB p={[0, FY + 0.5, 0]} s={[1.4, 1.0, 0.7]} c="#92400e" m={0} />
+            {[-0.5, 0, 0.5].map((dx, k) => (<PSp key={k} p={[dx, FY + 1.1, 0.05]} r={0.17} c={['#f97316', '#ef4444', '#84cc16', '#facc15'][(i + k) % 4]} m={0} />))}
+            {[-0.65, 0.65].map((dx) => (<PB key={dx} p={[dx, FY + 1.45, 0.3]} s={[0.05, 2.0, 0.05]} c="#78350f" />))}
+            {[0, 1, 2, 3, 4].map((k) => (<PB key={k} p={[-0.6 + k * 0.3, 2.55 + Math.sin(frame / 25 + k + i) * 0.02, 0.35]} s={[0.3, 0.05, 0.9]} c={k % 2 ? '#ffffff' : aw[i % 4]} m={0} rot={[0.25, 0, 0]} />))}
+            <PSp p={[0.0, 2.1, 0.5]} r={0.07} c="#fef08a" e="#fef08a" ei={0.9} />
+          </group>
+        ))}
+        {[[-0.8, -1.7], [0.8, -1.6]].map(([x, z], i) => (<PB key={i} p={[x, FY + 0.2, z]} s={[0.5, 0.4, 0.4]} c="#c08a4a" m={0} />))}
+      </group>
+    );
+  }
+  if (id === 'kelas') {
+    return (
+      <group>
+        <PB p={[0, 1.2, -3.58]} s={[2.8, 1.5, 0.06]} c="#14532d" m={0} />
+        <PB p={[0, 0.42, -3.5]} s={[2.9, 0.06, 0.12]} c="#a16207" m={0} />
+        {[0.3, 0.05, -0.2].map((dy, i) => (<PB key={i} p={[-0.5 + i * 0.3, 1.2 + dy, -3.54]} s={[1.3 - i * 0.2, 0.03, 0.01]} c="#f8fafc" m={0} />))}
+        <PSp p={[0.9, 1.5, -3.54]} r={0.12} c="#fde047" m={0} />
+        {[-1.3, 0, 1.3].map((x, i) => (
+          <group key={i} position={[x, 0, -2.4]}>
+            <PB p={[0, FY + 0.7, 0]} s={[0.9, 0.06, 0.55]} c="#d97706" m={0} />
+            <PB p={[0, FY + 0.35, 0.0]} s={[0.06, 0.7, 0.4]} c="#475569" />
+            <PB p={[0.0, FY + 0.8, 0]} s={[0.35, 0.04, 0.25]} c={['#ef4444', '#3b82f6', '#f59e0b'][i]} m={0} />
+          </group>
+        ))}
+        <group position={[2.0, 0, -3.0]}>
+          <PCy p={[0, FY + 0.5, 0]} a={[0.03, 0.03, 1.0, 8]} c="#475569" />
+          <PSp p={[0, FY + 1.2, 0]} r={0.28} c="#38bdf8" m={0.2} />
+          <PTor p={[0, FY + 1.2, 0]} a={[0.33, 0.015, 8, 24]} c="#fbbf24" rot={[0.3, 0, 0.3]} />
+        </group>
+        <PCy p={[-2.3, 2.3, -3.5]} a={[0.22, 0.22, 0.05, 24]} c="#f8fafc" rot={[Math.PI / 2, 0, 0]} />
+        <PB p={[-2.3, 2.33, -3.47]} s={[0.025, 0.16, 0.01]} c="#111827" m={0} rot={[0, 0, -frame * 0.02]} />
+      </group>
+    );
+  }
+  if (id === 'sawah') {
+    return (
+      <group>
+        {[[0, -3.2, 7, 0.5, '#65a30d'], [0, -2.7, 6, 0.35, '#84cc16'], [0, -2.2, 5, 0.22, '#a3e635'], [0, -1.7, 4, 0.12, '#bef264']].map(([x, z, w, h, c], i) => (<PB key={i} p={[x, FY + h / 2, z]} s={[w, h, 0.5]} c={c} m={0} />))}
+        <mesh position={[-2.2, 1.0, -3.5]}><coneGeometry args={[1.6, 2.6, 4]} /><meshStandardMaterial color="#4d7c0f" /></mesh>
+        <mesh position={[1.8, 0.8, -3.5]}><coneGeometry args={[1.3, 2.2, 4]} /><meshStandardMaterial color="#3f6212" /></mesh>
+        {[-2.6, 2.7].map((x, i) => (
+          <group key={x} position={[x, FY, -2.2]}>
+            <PCy p={[0, 1.1, 0]} a={[0.07, 0.11, 2.2, 8]} c="#92400e" />
+            {[0, 1, 2, 3, 4].map((k) => (<PB key={k} p={[Math.cos(k * 1.3) * 0.5, 2.25, Math.sin(k * 1.3) * 0.5]} s={[1.0, 0.04, 0.25]} c="#15803d" m={0} rot={[0, -k * 1.3, -0.3 + Math.sin(frame / 28 + k + i) * 0.06]} />))}
+          </group>
+        ))}
+        <group position={[0.9, 0, -2.0]}>
+          {[-0.4, 0.4].map((x) => [-0.3, 0.3].map((z) => (<PCy key={`${x}${z}`} p={[x, FY + 0.5, z]} a={[0.04, 0.04, 1.0, 6]} c="#78350f" />)))}
+          <PB p={[0, FY + 1.0, 0]} s={[1.1, 0.06, 0.8]} c="#a16207" m={0} />
+          <mesh position={[0, FY + 1.35, 0]}><coneGeometry args={[0.95, 0.6, 4]} /><meshStandardMaterial color="#ca8a04" /></mesh>
+        </group>
+        {[0, 1, 2].map((i) => (<Bird key={i} x={((frame * 0.015 + i * 1.4) % 7) - 3.5} y={2.9 + i * 0.2} frame={frame} ph={i} />))}
+      </group>
+    );
+  }
+  return null;
+};
+
 // Pengisi sisi kiri-kanan supaya ruangan terasa lega & penuh pada kamera lebar
 const SetFillers = ({ outdoor, wall, accent, setId }) => {
   if (outdoor) {
@@ -2449,7 +2720,6 @@ const SetFillers = ({ outdoor, wall, accent, setId }) => {
             <PSp p={[0.0, 0.34, 0.0]} r={0.06} c={['#f472b6', '#facc15'][i]} m={0} />
           </group>
         ))}
-        <Cloud p={[2.6, 3.4, -3.5]} s={1.0} />
       </group>
     );
   }
@@ -2629,8 +2899,6 @@ const StorySet = ({ id, frame = 0, accent = '#38bdf8' }) => {
           <PB p={[0, FY + 0.7, 0.45]} s={[0.1, 0.4, 0.1]} c="#334155" />
         </group>
         <Tree p={[-2.1, 0, -2.3]} s={1.1} />
-        <Cloud p={[-1.0, 2.9, -3.4]} s={1.1} />
-        <Cloud p={[1.4, 3.3, -3.4]} s={0.9} />
       </group>
     );
   }
@@ -2658,8 +2926,6 @@ const StorySet = ({ id, frame = 0, accent = '#38bdf8' }) => {
           <PCy p={[0, FY + 0.45, 0]} a={[0.03, 0.03, 0.9, 8]} c="#475569" />
           <PB p={[0, FY + 0.95, 0]} s={[0.3, 0.2, 0.2]} c="#ef4444" m={0.3} />
         </group>
-        <PSp p={[1.4, 2.9, -3.4]} r={0.35} c="#fde047" e="#fde047" ei={0.9} />
-        <Cloud p={[-1.2, 2.8, -3.4]} s={1.2} />
       </group>
     );
   }
@@ -2766,8 +3032,6 @@ const StorySet = ({ id, frame = 0, accent = '#38bdf8' }) => {
             <PSp p={[0, 0.22, 0]} r={0.06} c={['#f472b6', '#facc15', '#fb923c'][i]} m={0} />
           </group>
         ))}
-        <PSp p={[-1.4, 2.9, -3.4]} r={0.35} c="#fde047" e="#fde047" ei={0.9} />
-        <Cloud p={[0.9, 3.0, -3.4]} s={1.3} />
       </group>
     );
   }
@@ -2802,13 +3066,23 @@ function storyCamFor(shot, progress, n, spX) {
 }
 
 const StoryScene3D = ({
-  sec, voiceEndSec, isOutro = false, activeStep, prevStep, sceneProgress = 0, mouthOpen = [], mouthWide = [], mouthEmph = [],
+  sec, voiceEndSec, isOutro = false, activeStep, prevStep, sceneProgress = 0, mouthOpen = [], mouthWide = [], mouthEmph = [], seed = 0,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const lastSet = activeStep?.set;
-  const setId = STORY_SETS[lastSet] || PLACE_THEMES[lastSet] ? lastSet : 'studio';
-  const theme = STORY_SETS[setId] || PLACE_THEMES[setId] || STORY_SETS.studio;
+  const setId = STORY_SETS[lastSet] || NEW_SET_THEMES[lastSet] || PLACE_THEMES[lastSet] ? lastSet : 'studio';
+  const baseTheme = STORY_SETS[setId] || NEW_SET_THEMES[setId] || PLACE_THEMES[setId] || STORY_SETS.studio;
+  const outdoor = !!(baseTheme.outdoor || setId === 'jalan' || setId === 'rumah_luar' || setId === 'taman');
+  const todKey = baseTheme.tod || (TOD[activeStep?.waktu] ? activeStep.waktu : 'siang');
+  const tod = TOD[todKey];
+  const vShift = ((Math.abs(Number(seed) || 0) % 7) - 3) * 11;
+  const theme = {
+    ...baseTheme,
+    wall: outdoor ? tod.sky : shadeHex(hueShift(baseTheme.wall, vShift), todKey === 'malam' ? 0.72 : 1),
+    floor: shadeHex(outdoor && baseTheme.floor ? baseTheme.floor : hueShift(baseTheme.floor || '#cbd5e1', vShift), tod.dark),
+    accent: hueShift(baseTheme.accent || '#38bdf8', vShift * 2),
+  };
 
   const castNow = isOutro ? [{ role: 'host', slot: 'C', x: 0, pose: 'thumbs_up', emotion: 'senang', emote: null }] : normalizeCast(activeStep?.cast);
   const castPrev = normalizeCast(prevStep?.cast);
@@ -2824,7 +3098,7 @@ const StoryScene3D = ({
 
   const stepStart = Number(activeStep?.start) || 0;
   const elapsedFrames = Math.max(0, Math.floor((sec - stepStart) * fps)) || 0;
-  const blend = spring({ frame: elapsedFrames, fps, config: { damping: 24, stiffness: 90, mass: 1.0 } });
+  const blend = spring({ frame: elapsedFrames, fps, config: { damping: 32, stiffness: 42, mass: 1.1 } });
 
   const stepEndSec = Number(activeStep?.end) || stepStart + 4;
   const sceneFrames = Math.max(20, Math.round((stepEndSec - stepStart) * fps));
@@ -2836,7 +3110,7 @@ const StoryScene3D = ({
   const beatCur = beatIdx % 2;
   const beatPrev = beatIdx > 0 ? (beatIdx - 1) % 2 : 0;
   const beatSpr = beat2 ? spring({ frame: beatFrames, fps, config: { damping: 20, stiffness: 110, mass: 1 } }) : 0;
-  const beatS = beat2 ? beatPrev + (beatCur - beatPrev) * beatSpr : 0;
+  const beatS = 0; // kamera tidak lagi berayun tiap beat (lebih santai & halus)
   const beatDir = (Math.round(stepStart * 10) + beatIdx) % 2 === 0 ? 1 : -1;
   const hopFn = (f, len, amp) => (f >= 0 && f < len ? amp * 4 * (f / len) * (1 - f / len) : 0);
 
@@ -2844,9 +3118,9 @@ const StoryScene3D = ({
   const shotPrev = prevStep?.shot === 'close_up' && prevStep?.ui?.type ? 'standard' : prevStep?.shot;
   const cNow = storyCamFor(shotNow, sceneProgress, n, spX);
   const cPrev = prevSame ? storyCamFor(shotPrev, 1, castPrev.length || 1, prevSpX) : cNow;
-  const punch = interpolate(elapsedFrames, [0, 9], [0.32, 0], { extrapolateRight: 'clamp' });
+  const punch = interpolate(elapsedFrames, [0, 26], [0.1, 0], { extrapolateRight: 'clamp' });
   const driftZoom = interpolate(sceneProgress, [0, 1], [0.2, -0.32], { extrapolateRight: 'clamp' });
-  const camX = lerpVal(cPrev.cam[0], cNow.cam[0], blend) + interpolate(sceneProgress, [0, 1], [-0.05, 0.05]) + beatS * (0.14 * beatDir + spX * 0.15);
+  const camX = lerpVal(cPrev.cam[0], cNow.cam[0], blend) + Math.sin(sec * 0.35) * 0.16 + beatS * (0.14 * beatDir + spX * 0.15);
   const camY = lerpVal(cPrev.cam[1], cNow.cam[1], blend) + Math.cos(frame / 60) * 0.02 + beatS * 0.06;
   const camZ = lerpVal(cPrev.cam[2], cNow.cam[2], blend) + driftZoom - punch - beatS * 0.55;
   const lookX = lerpVal(cPrev.look[0], cNow.look[0], blend) + beatS * (0.1 * beatDir + spX * 0.2);
@@ -2862,19 +3136,17 @@ const StoryScene3D = ({
   const emphNow = lipData && talkingNow ? Number((mouthEmph || [])[mIdx]) || 0 : 0;
 
   const accent = theme.accent;
-  const outdoor = setId === 'jalan' || setId === 'rumah_luar' || setId === 'taman';
   const hasSeated = castNow.some((c) => c.pose === 'sit_typing');
   const propName = activeStep?.prop && !isOutro ? activeStep.prop : null;
   const freeX = [-0.85, 0.85].find((x) => castNow.every((c) => Math.abs(c.x - x) > 0.7));
   const popScale =
-    1.0 + interpolate(elapsedFrames, [0, 5, 12], [-0.55, 0.22, 0], { extrapolateRight: 'clamp' }) +
-    (beat2 ? interpolate(beatFrames, [0, 5, 12], [0.0, 0.2, 0], { extrapolateRight: 'clamp' }) : 0);
+    1.0 + interpolate(elapsedFrames, [0, 14, 26], [-0.4, 0.06, 0], { extrapolateRight: 'clamp' });
 
   return (
     <ThreeCanvas width={1080} height={1920} camera={{ fov: 46 }}>
       <CameraRig pos={[camX, camY, camZ]} lookAt={[lookX, lookY, lookZ]} />
-      <ambientLight intensity={outdoor ? 1.1 : 0.95} />
-      <directionalLight position={[5, 11, 8]} intensity={1.35} color="#ffffff" />
+      <ambientLight intensity={(outdoor ? 1.1 : 0.95) * tod.amb} color={tod.tint} />
+      <directionalLight position={[5, 11, 8]} intensity={1.35 * (0.6 + 0.4 * tod.amb)} color={tod.tint} />
       <directionalLight position={[-6, 7, 4]} intensity={0.7} color="#fde68a" />
       <pointLight position={[1.5, 1.5, 1.5]} intensity={0.8} color={accent} />
 
@@ -2889,7 +3161,11 @@ const StoryScene3D = ({
       </mesh>
       {!outdoor && <PB p={[0, FLOOR_Y + 0.12, -3.62]} s={[40, 0.24, 0.04]} c={shadeHex(theme.wall, 0.8)} m={0} />}
 
-      <StorySet id={setId} frame={frame} accent={accent} />
+      {outdoor && <SkyBody tod={tod} frame={frame} />}
+      {outdoor && <DriftClouds frame={frame} night={todKey === 'malam'} />}
+      {!outdoor && <Bokeh frame={frame} color={shadeHex(accent, 1.25)} seed={Number(seed) % 13} />}
+      {NEW_SET_THEMES[setId] ? <NewSet id={setId} frame={frame} accent={accent} /> : <StorySet id={setId} frame={frame} accent={accent} />}
+      <SetMotion id={setId} frame={frame} outdoor={outdoor} night={todKey === 'malam'} />
       <SetFillers outdoor={outdoor} wall={theme.wall} accent={accent} setId={setId} />
 
       {propName && (PROP_LABELS[propName] || propName === 'cube' || propName === 'phone') && (() => {
@@ -2916,9 +3192,7 @@ const StoryScene3D = ({
         const sitting = c.pose === 'sit_typing';
         const bs = (look.bodyScale || 1) * (n >= 3 ? 0.88 : 1);
         const rotY = -x * 0.38;
-        const hop = hopFn(elapsedFrames, 16, sitting ? 0.05 : 0.2) * (isSpeaker ? 1 : 0.6) +
-          (beat2 && isSpeaker ? hopFn(beatFrames, 14, sitting ? 0.03 : 0.12) : 0) +
-          (c.pose === 'cheer' || c.pose === 'thumbs_up' ? Math.abs(Math.sin(frame / 5.5)) * 0.1 : 0);
+        const hop = c.pose === 'cheer' || c.pose === 'thumbs_up' ? (Math.sin(frame / 9) * 0.5 + 0.5) * 0.035 : 0;
         const emoteType = EMOTE_TYPES.includes(c.emote) ? c.emote : isSpeaker || n === 1 ? EMO_EMOTE[c.emotion] : null;
         const headTop = 1.55 * bs + (look.headScale > 1 ? 0.25 : 0) + (look.hat === 'hijab' || look.hairStyle === 'bun' ? 0.1 : 0);
         const eyeScaleY = blinkPhase > 0.94 && blinkPhase < 0.985 ? 0.12 : 1.0;
@@ -3864,6 +4138,7 @@ export const DynamicShortVideo = ({
     };
   });
 
+  const storySeed = Array.from(String(hookText || '') + String(topicBadge || '')).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 100003, 7);
   const storyMode = timeline.some((s) => Array.isArray(s.cast) && s.cast.length > 0);
   const stepIndexRaw = timeline.findIndex((s) => sec >= s.start && sec < s.end);
   const stepIndex = stepIndexRaw === -1 ? timeline.length - 1 : stepIndexRaw;
@@ -3950,6 +4225,7 @@ export const DynamicShortVideo = ({
             activeStep={activeStep}
             prevStep={prevStep}
             sceneProgress={sceneProgress}
+            seed={storySeed}
           />
         ) : (
         <StoryWorld3D

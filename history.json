@@ -624,5 +624,19 @@
     "series": "Rahasia Jelajah Digital",
     "bizIdea": "Jasa audit dan edukasi keamanan privasi jaringan Wi-Fi untuk UMKM dan pemilik kafe.",
     "createdAt": "2026-12-20T22:04:10.226Z"
+  },
+  {
+    "title": "Wi-Fi Dibobol Cuma Modal Sandi Bawaan?! 🚨📶 #Shorts",
+    "topic": "bahaya password router yang masih bawaan pabrik",
+    "category": "WI-FI & JARINGAN",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "cerita",
+    "hook": "Loh, kok semua layar HP pelanggan warungku mendadak dialihkan ke situs judi online?!",
+    "actionSeq": "story:8",
+    "stageSeq": "warung>studio",
+    "series": "Kepanikan Warung Bima",
+    "bizIdea": "Jasa audit dan setting keamanan router Wi-Fi untuk pemilik warung dan kafe UMKM",
+    "createdAt": "2026-12-21T06:18:48.389Z"
   }
 ]

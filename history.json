@@ -638,5 +638,19 @@
     "series": "Kepanikan Warung Bima",
     "bizIdea": "Jasa audit dan setting keamanan router Wi-Fi untuk pemilik warung dan kafe UMKM",
     "createdAt": "2026-12-21T06:18:48.389Z"
+  },
+  {
+    "title": "Kenapa Menekan Terima Semua Cookie Berbahaya? 🍪💻 #Shorts #InfiniteIT",
+    "topic": "kenapa menekan terima semua cookie bukan ide bagus",
+    "category": "PRIVASI DIGITAL",
+    "place": "modern_studio",
+    "arcId": "serangan",
+    "hookId": "fakta",
+    "hook": "Lho, kok iklan sepatu ini persis banget sama barang yang tadi pagi aku obrolin sama temenku ya?!",
+    "actionSeq": "story:6",
+    "stageSeq": "kafe>studio",
+    "series": "Privasi Digital Rara",
+    "bizIdea": "Jasa konsultasi pembersihan data privasi dan audit pelacakan online untuk UMKM.",
+    "createdAt": "2026-12-21T12:32:36.397Z"
   }
 ]

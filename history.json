@@ -694,5 +694,19 @@
     "series": "Misi Rahasia Raka",
     "bizIdea": "Jasa pengembangan sistem keamanan biometrik wajah untuk aplikasi lokal UMKM",
     "createdAt": "2026-12-22T12:15:09.606Z"
+  },
+  {
+    "title": "Semua Foto & Fail Hilang Seketika! 😭💻 #DataLoss #Shorts",
+    "topic": "aturan backup 3-2-1: sederhana tapi menyelamatkan datamu",
+    "category": "CLOUD & DATA",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "mitos",
+    "hook": "Waduh, harddisk laptopku mendadak rusak total! Semua fail kerjaan sama foto liburan hilang tanpa sisa, gawat banget!",
+    "actionSeq": "story:7",
+    "stageSeq": "kamar>studio",
+    "series": "Misi Rahasia Raka",
+    "bizIdea": "Jasa konsultasi dan setup bekap data otomatis untuk UMKM dan pekerja lepas",
+    "createdAt": "2026-12-22T14:43:22.373Z"
   }
 ]

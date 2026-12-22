@@ -680,5 +680,19 @@
     "series": "Jelajah Jaringan Raka",
     "bizIdea": "Jasa konsultasi instalasi jaringan lokal dan internet dedicated untuk kantor dan kafe.",
     "createdAt": "2026-12-22T06:24:29.465Z"
+  },
+  {
+    "title": "HP Bisa Kenali Wajah Kurang Dari Sedetik?! Ini Rahasianya! 📱🤖 #Teknologi #Shorts",
+    "topic": "bagaimana AI mengenali wajah dalam hitungan milidetik",
+    "category": "DUNIA AI",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "bayangkan",
+    "hook": "Lho, kok HP-ku langsung terbuka padahal aku belum sepenuhnya buka mata?!",
+    "actionSeq": "story:6",
+    "stageSeq": "kamar>studio>kantor",
+    "series": "Misi Rahasia Raka",
+    "bizIdea": "Jasa pengembangan sistem keamanan biometrik wajah untuk aplikasi lokal UMKM",
+    "createdAt": "2026-12-22T12:15:09.606Z"
   }
 ]

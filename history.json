@@ -708,5 +708,19 @@
     "series": "Misi Rahasia Raka",
     "bizIdea": "Jasa konsultasi dan setup bekap data otomatis untuk UMKM dan pekerja lepas",
     "createdAt": "2026-12-22T14:43:22.373Z"
+  },
+  {
+    "title": "Sinyal HP Hilang Tiba-Tiba? Awas WA Diambil Alih! 📱🚨 #KeamananDigital #Shorts",
+    "topic": "cara kerja SIM swap sampai nomor WhatsApp bisa diambil alih",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "fakta",
+    "hook": "Lho, kok sinyal HP-ku mendadak hilang total dan WhatsApp-ku langsung keluar sendiri?!",
+    "actionSeq": "story:7",
+    "stageSeq": "pasar>studio>ruang_tamu>jalan",
+    "series": "Jelajah Siber Budi",
+    "bizIdea": "Jasa edukasi dan pendampingan pengamanan akun digital bagi pelaku UMKM pasar.",
+    "createdAt": "2026-12-23T06:28:10.074Z"
   }
 ]

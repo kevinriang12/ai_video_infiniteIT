@@ -750,5 +750,19 @@
     "series": "Jelajah Jaringan Raka",
     "bizIdea": "Jasa edukasi & konsultasi dasar privasi digital untuk UMKM dan karyawan kantor.",
     "createdAt": "2026-12-24T06:16:26.367Z"
+  },
+  {
+    "title": "Bintik Semut Bisa Jadi Foto Indah?! Ini Rahasia Gambar AI! 🎨🤖 #Shorts #DuniaAI",
+    "topic": "cara AI membuat gambar: dari bintik acak menjadi foto",
+    "category": "DUNIA AI",
+    "place": "modern_studio",
+    "arcId": "detektif",
+    "hookId": "salah",
+    "hook": "Lho, kok layar monitorku yang penuh bintik semut mendadak berubah jadi foto pemandangan indah?!",
+    "actionSeq": "story:8",
+    "stageSeq": "toko_online>studio",
+    "series": "Rahasia Dapur AI",
+    "bizIdea": "Jasa pembuat materi promosi visual UMKM berbasis AI",
+    "createdAt": "2026-12-24T12:20:08.911Z"
   }
 ]

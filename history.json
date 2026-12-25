@@ -778,5 +778,19 @@
     "series": "Solusi IT Raka",
     "bizIdea": "Jasa upgrade SSD dan kloning OS laptop jadul untuk mahasiswa dan UMKM",
     "createdAt": "2026-12-25T06:32:32.791Z"
+  },
+  {
+    "title": "Kenapa Keyboard Gak Urut Abjad? Rahasia QWERTY Terbongkar! ⌨️💡 #Shorts",
+    "topic": "susunan keyboard QWERTY: mitos dan fakta di baliknya",
+    "category": "FAKTA UNIK IT",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "cerita",
+    "hook": "Aku heran banget, kenapa ya susunan huruf keyboard komputer kita acak-acakan dan gak urut abjad?!",
+    "actionSeq": "story:7",
+    "stageSeq": "kantor>studio",
+    "series": "Fakta Unik Putri",
+    "bizIdea": "Jasa modifikasi kustom keyboard mekanik dan pelatihan mengetik sepuluh jari untuk korporat",
+    "createdAt": "2026-12-25T12:16:20.817Z"
   }
 ]

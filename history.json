@@ -764,5 +764,19 @@
     "series": "Rahasia Dapur AI",
     "bizIdea": "Jasa pembuat materi promosi visual UMKM berbasis AI",
     "createdAt": "2026-12-24T12:20:08.911Z"
+  },
+  {
+    "title": "Laptop Lemot Bikin Emosi? Ini Bedanya SSD vs HDD! 💻⚡ #TechTips #Hardware #Shorts",
+    "topic": "SSD vs HDD: kenapa bedanya terasa banget",
+    "category": "FAKTA HARDWARE",
+    "place": "modern_studio",
+    "arcId": "sebelum",
+    "hookId": "peringatan",
+    "hook": "Sumpah mau nangis, laptop Raka booting 15 menit cuma buat buka file presentasi!",
+    "actionSeq": "story:8",
+    "stageSeq": "kamar>studio",
+    "series": "Solusi IT Raka",
+    "bizIdea": "Jasa upgrade SSD dan kloning OS laptop jadul untuk mahasiswa dan UMKM",
+    "createdAt": "2026-12-25T06:32:32.791Z"
   }
 ]

@@ -847,5 +847,18 @@
     "stageSeq": "kamar>studio>kelas",
     "series": "Solusi IT Raka",
     "createdAt": "2026-12-26T16:26:32.921Z"
+  },
+  {
+    "title": "Suara Ibu Menjerit di Telepon Padahal Aslinya Lagi Santai?! 🚨😱 #Shorts #InfiniteIT",
+    "topic": "suara palsu buatan AI: orang terdekatmu bisa ditiru dalam hitungan detik",
+    "category": "PENIPUAN DIGITAL",
+    "place": "modern_studio",
+    "arcId": "sebelum",
+    "hookId": "tanya",
+    "hook": "Waduh! HP-ku bunyi, suara ibu minta uang darurat, padahal Ibu lagi duduk santai di sampingku!",
+    "actionSeq": "story:7",
+    "stageSeq": "ruang_tamu>studio>kantor",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-26T17:44:35.175Z"
   }
 ]

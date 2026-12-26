@@ -834,5 +834,18 @@
     "series": "Fakta Unik IT Raka",
     "bizIdea": "Jasa instalasi dan pemetaan peta offline kustom untuk komunitas outdoor dan travel",
     "createdAt": "2026-12-26T12:35:50.530Z"
+  },
+  {
+    "title": "Laptop Lemot Setelah 2 Tahun? Ini Penyebab Aslinya! 💻🔥 #FaktaHardware #TipsLaptop #Shorts",
+    "topic": "kenapa laptop jadi lemot setelah dua tahun padahal bukan karena umur",
+    "category": "FAKTA HARDWARE",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "salah",
+    "hook": "Aduh, laptopku baru dua tahun kok mendadak lelet banget cuma buat ngetik tugas?!",
+    "actionSeq": "story:7",
+    "stageSeq": "kamar>studio>kelas",
+    "series": "Solusi IT Raka",
+    "createdAt": "2026-12-26T16:26:32.921Z"
   }
 ]

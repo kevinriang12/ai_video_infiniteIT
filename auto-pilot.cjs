@@ -973,6 +973,9 @@ function sanitizeStory(parsed, plan, topicPick) {
     ytTags,
     firstComment: String(parsed.firstComment || '').trim(),
     hookText: String(parsed.hookText || '').toUpperCase().slice(0, 36),
+    thumbTitle: String(parsed.thumbTitle || parsed.hookText || '').toUpperCase().replace(/["\n]/g, ' ').trim().slice(0, 26),
+    thumbRibbon: String(parsed.thumbRibbon || '').toUpperCase().replace(/["\n]/g, ' ').trim().slice(0, 28),
+    thumbVisual: String(parsed.thumbVisual || '').replace(/["\n]/g, ' ').trim().slice(0, 220),
     place: VALID_PLACES.includes(topicPick.place) ? topicPick.place : 'modern_studio',
     outroTitle: String(parsed.outroTitle || 'Simpan Video Ini Biar Gak Salah Paham Lagi!').slice(0, 60),
     outroDesc: String(parsed.outroDesc || 'Follow INFINITE IT untuk edukasi teknologi singkat.').slice(0, 140),
@@ -1166,6 +1169,9 @@ ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
  "youtubeTitle": "judul menarik berbasis CERITA/RASA PENASARAN, bukan sekadar topik, + 2 hashtag + #Shorts (maks 95 karakter)",
  "topicBadge": "2-3 kata kapital",
  "hookText": "2-4 kata KAPITAL besar di layar 2 detik pertama",
+ "thumbTitle": "2-4 kata KAPITAL clickbait JUJUR untuk judul THUMBNAIL (maks 22 karakter), contoh: AWAS QRIS PALSU!",
+ "thumbRibbon": "2-4 kata KAPITAL penegas dampak untuk pita bawah thumbnail (maks 24 karakter), contoh: SALDO LUDES TERKURAS!",
+ "thumbVisual": "1 kalimat BAHASA INGGRIS: situasi & benda utama di thumbnail (contoh: shocked boy holding a phone showing balance Rp0 next to a fake QR code sticker on a cafe table)",
  "bizIdea": "1 kalimat ringkas ide bisnis dari cerita ini (contoh: Jasa audit keamanan HP untuk UMKM)",
  "ytDescription": "3 bagian singkat: (1) ringkasan cerita memancing penasaran, (2) '💡 IDE BISNIS:' penjelasan 2-3 kalimat ide bisnis & cara mulai (tanpa janji untung), (3) ajakan follow INFINITE IT + 8-10 hashtag termasuk #Shorts #InfiniteIT",
  "ytTags": ["10-12 kata kunci SEO tanpa #"],
@@ -1344,6 +1350,9 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
     ytTags,
     firstComment: String(parsed.firstComment || '').trim(),
     hookText: String(parsed.hookText || '').toUpperCase().slice(0, 36),
+    thumbTitle: String(parsed.thumbTitle || parsed.hookText || '').toUpperCase().replace(/["\n]/g, ' ').trim().slice(0, 26),
+    thumbRibbon: String(parsed.thumbRibbon || '').toUpperCase().replace(/["\n]/g, ' ').trim().slice(0, 28),
+    thumbVisual: String(parsed.thumbVisual || '').replace(/["\n]/g, ' ').trim().slice(0, 220),
     place: 'modern_studio',
     outroTitle: String(parsed.outroTitle || 'Ide Bisnis Kamu Apa? Tulis di Komentar!').slice(0, 60),
     outroDesc: String(parsed.outroDesc || 'Follow INFINITE IT untuk cerita & edukasi teknologi.').slice(0, 140),
@@ -2169,7 +2178,159 @@ async function flushPendingComments(force = false) {
   fs.writeFileSync(PENDING_COMMENTS_PATH, JSON.stringify(keep, null, 2));
 }
 
-async function uploadToYouTube(mp4Path, story) {
+// ============================================================================
+// THUMBNAIL OTOMATIS (murni dibuat dari topik, bukan potongan video)
+//   THUMBNAIL=true|false          : aktif/nonaktif (default true)
+//   THUMB_MODE=auto|gemini|remotion: auto = coba model gambar Gemini dulu, gagal -> karakter 3D Remotion
+//   THUMB_IMAGE_MODELS=...        : daftar model gambar Gemini dipisah koma
+// ============================================================================
+const THUMBNAIL_ON = String(process.env.THUMBNAIL || 'true').toLowerCase() !== 'false';
+const THUMB_MODE = String(process.env.THUMB_MODE || 'auto').toLowerCase();
+const THUMB_MODELS = (process.env.THUMB_IMAGE_MODELS || 'gemini-3.1-flash-image,gemini-3-pro-image,gemini-2.5-flash-image')
+  .split(',').map((x) => x.trim()).filter(Boolean);
+const MASCOT_REF_PATH = path.join(PUBLIC_DIR, 'mascot_ref.png');
+
+function buildThumbGeminiPrompt(story) {
+  const title = story.thumbTitle || story.hookText || story.topicBadge;
+  const ribbon = story.thumbRibbon || '';
+  const visual = story.thumbVisual || `a shocked character reacting to the problem about: ${story.topicBadge}`;
+  return [
+    'Create a vertical 9:16 YouTube Shorts thumbnail, glossy 3D cartoon render (Pixar-like), vibrant, high contrast, cinematic lighting, very clean and eye-catching.',
+    'MAIN CHARACTER: the boy mascot from the reference image (curly black hair, blue hoodie). Keep his face, hair and outfit identical. He shows a strong expression that fits the story (shocked / worried).',
+    `SCENE: ${visual}. Add 2-3 relevant glowing icons or props (warning signs, magnifier, phone, lock) but keep the layout uncluttered.`,
+    `TEXT (spell EXACTLY, Indonesian, no other text anywhere): giant bold glossy yellow 3D headline with dark red outline at the top: "${title}".`,
+    ribbon ? `A red rounded banner at the bottom with white and yellow text: "${ribbon}".` : '',
+    `Top center: small dark rounded pill logo with cyan border reading "INFINITE IT", and a small red badge under it reading "${story.topicBadge}".`,
+    'No watermark, no extra words, no gibberish text.',
+  ].filter(Boolean).join('\n');
+}
+
+function shrinkThumb(inPath, outPath) {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', inPath, '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920', '-q:v', '3', outPath], { stdio: 'ignore' });
+  if (r.status === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size < 1.95 * 1024 * 1024) return true;
+  return false;
+}
+
+async function thumbViaGemini(story, outPath) {
+  const prompt = buildThumbGeminiPrompt(story);
+  const parts = [{ text: prompt }];
+  if (fs.existsSync(MASCOT_REF_PATH)) {
+    parts.push({ inline_data: { mime_type: 'image/png', data: fs.readFileSync(MASCOT_REF_PATH).toString('base64') } });
+  }
+  const configs = [
+    { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '9:16' } },
+    { responseModalities: ['TEXT', 'IMAGE'] },
+  ];
+  for (const model of THUMB_MODELS) {
+    for (let k = 0; k < Math.min(2, GEMINI_KEYS.length); k++) {
+      const key = GEMINI_KEYS[(keyCursor + k) % GEMINI_KEYS.length];
+      for (const generationConfig of configs) {
+        try {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            signal: AbortSignal.timeout(120000),
+            body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+          });
+          if (!res.ok) {
+            const t = await res.text();
+            const st = res.status;
+            if (st === 400) continue; // coba konfigurasi berikutnya
+            console.warn(`   ℹ️ Model gambar ${model}: HTTP ${st} ${t.replace(/\s+/g, ' ').slice(0, 90)}`);
+            throw Object.assign(new Error('skip'), { skipModel: true });
+          }
+          const data = await res.json();
+          const outParts = data?.candidates?.[0]?.content?.parts || [];
+          const img = outParts.find((x) => (x.inlineData || x.inline_data) && !x.thought);
+          const b64 = img && (img.inlineData || img.inline_data).data;
+          if (!b64) continue;
+          const raw = outPath + '.raw';
+          fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
+          if (shrinkThumb(raw, outPath)) { fs.unlinkSync(raw); return outPath; }
+          if (fs.statSync(raw).size < 1.95 * 1024 * 1024) { fs.renameSync(raw, outPath); return outPath; }
+          fs.unlinkSync(raw);
+        } catch (e) {
+          if (e.skipModel) { k = 99; break; }
+        }
+      }
+    }
+  }
+  throw new Error('model gambar Gemini tidak tersedia / kuota habis');
+}
+
+function pickThumbScene(scenes) {
+  const list = (scenes || []).filter((s) => Array.isArray(s.cast) && s.cast.length);
+  if (!list.length) return null;
+  const hot = list.find((s, i) => i > 0 && s.cast.some((c) => /kaget|takut|panik|sedih|marah|cemas/i.test(String(c.emotion || ''))));
+  const s = hot || list[Math.min(1, list.length - 1)];
+  return { set: s.set, waktu: s.waktu, prop: s.prop, cast: s.cast.map((c) => ({ role: c.role, slot: c.slot, pose: c.pose, emotion: c.emotion })) };
+}
+
+function thumbViaRemotion(story, scenes, outPath) {
+  return new Promise((resolve, reject) => {
+    const propsPath = outPath + '.props.json';
+    fs.writeFileSync(propsPath, JSON.stringify({
+      title: story.thumbTitle || story.hookText || story.topicBadge,
+      ribbon: story.thumbRibbon || '',
+      badge: story.topicBadge,
+      scene: pickThumbScene(scenes),
+      seed: Math.floor(Math.random() * 90000),
+    }));
+    const isWin = process.platform === 'win32';
+    const q = (x) => (isWin ? `"${x}"` : x);
+    const args = ['remotion', 'still', 'Thumbnail', q(outPath), `--props=${q(propsPath)}`, '--frame=0', '--image-format=jpeg', '--jpeg-quality=90',
+      `--gl=${process.env.REMOTION_GL || (process.platform === 'linux' ? 'swangle' : 'angle')}`];
+    const child = spawn('npx', args, { cwd: __dirname, shell: isWin, stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    if (child.stderr) child.stderr.on('data', (d) => { err += d.toString(); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try { fs.unlinkSync(propsPath); } catch (_) {}
+      if (code === 0 && fs.existsSync(outPath)) resolve(outPath);
+      else reject(new Error(`render thumbnail gagal (kode ${code}) ${err.slice(-200)}`));
+    });
+  });
+}
+
+async function generateThumbnail(story, scenes, outPath) {
+  if (!THUMBNAIL_ON) return null;
+  if (THUMB_MODE !== 'remotion') {
+    try {
+      await thumbViaGemini(story, outPath);
+      console.log('   🖼️ Thumbnail dibuat oleh model gambar Gemini.');
+      return outPath;
+    } catch (e) {
+      console.warn(`   ℹ️ Thumbnail Gemini dilewati (${String(e.message).slice(0, 90)}).`);
+      if (THUMB_MODE === 'gemini') return null;
+    }
+  }
+  try {
+    await thumbViaRemotion(story, scenes, outPath);
+    console.log('   🖼️ Thumbnail dibuat dari karakter 3D (cadangan).');
+    return outPath;
+  } catch (e) {
+    console.warn(`   ⚠️ Thumbnail gagal dibuat: ${String(e.message).slice(0, 160)}`);
+    return null;
+  }
+}
+
+async function setYouTubeThumbnail(youtube, videoId, thumbPath) {
+  if (!thumbPath || !fs.existsSync(thumbPath)) return false;
+  try {
+    await youtube.thumbnails.set({ videoId, media: { mimeType: 'image/jpeg', body: fs.createReadStream(thumbPath) } });
+    console.log('   🖼️ Thumbnail terpasang ke video.');
+    return true;
+  } catch (err) {
+    const msg = String(err.message || err);
+    console.warn('   ⚠️ Thumbnail gagal dipasang:', msg.slice(0, 140));
+    if (/insufficient|scope|permission/i.test(msg)) console.warn('      → Izin token kurang: hapus youtube-token.json lalu jalankan ulang node youtube-auth.cjs (izin sudah ditambah).');
+    if (/custom thumbnail|verif|forbidden/i.test(msg)) console.warn('      → Pastikan channel sudah terverifikasi nomor HP (youtube.com/verify) agar boleh thumbnail kustom.');
+    return false;
+  }
+}
+
+async function uploadToYouTube(mp4Path, story, thumbPath = null) {
   const auth = buildOAuthClient(YT_TOKEN_PATH);
   if (!auth) {
     throw new Error('youtube-token.json belum ada. Jalankan "node youtube-auth.cjs" dulu!');
@@ -2207,6 +2368,7 @@ async function uploadToYouTube(mp4Path, story) {
   });
 
   const videoId = response.data.id;
+  await setYouTubeThumbnail(youtube, videoId, thumbPath);
   const actualPrivacy = response.data.status?.privacyStatus || YT_PRIVACY;
 
   if (slotMs && !response.data.status?.publishAt) {
@@ -2407,6 +2569,13 @@ async function runSingleCycle(mode = 'full') {
 
     saveHistory({ title: story.youtubeTitle, ...story.meta });
 
+    let thumbPath = null;
+    try {
+      thumbPath = await generateThumbnail(story, timedScenes, path.join(OUT_DIR, `${safeSlug}_${stamp}_thumb.jpg`));
+    } catch (thErr) {
+      console.warn('   ⚠️ Thumbnail dilewati:', thErr.message);
+    }
+
     console.log('☁️ [4/4] Mengunggah video ke Google Drive & YouTube...');
     const driveDescription = [
       `JUDUL:\n${story.youtubeTitle}`,
@@ -2435,7 +2604,7 @@ async function runSingleCycle(mode = 'full') {
     let ytOk = !YT_UPLOAD;
     if (YT_UPLOAD) {
       try {
-        const yt = await uploadToYouTube(mp4FullPath, story);
+        const yt = await uploadToYouTube(mp4FullPath, story, thumbPath);
         ytOk = true;
         console.log(`▶️ SUKSES TERUPLOAD KE YOUTUBE (${yt.actualPrivacy} | AI=${YT_SYNTHETIC_MEDIA} | Kids=false)!`);
         console.log(`   https://youtube.com/shorts/${yt.id}`);
@@ -2447,6 +2616,7 @@ async function runSingleCycle(mode = 'full') {
     if (driveOk && ytOk) {
       removeLocalVideo(mp4FullPath);
     }
+    if (thumbPath && !KEEP_LOCAL) { try { fs.unlinkSync(thumbPath); } catch (_) {} }
 
     cleanupOldOutputs();
   } catch (err) {

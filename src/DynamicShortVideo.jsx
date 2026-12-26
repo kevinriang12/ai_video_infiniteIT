@@ -545,6 +545,28 @@ const HeadGear = ({ lk, hairBounce = 0, HAIRC, TOPD }) => {
   );
 };
 
+// Sifat tiap karakter memengaruhi tempo napas/goyang, besar gerak tangan, energi bicara, getar gugup, dan kemiringan kepala.
+const TRAIT_DIALS = {
+  ceria: { tempo: 1.4, amp: 1.3, talk: 1.2, jitter: 0, tilt: -0.04 },
+  panikan: { tempo: 1.8, amp: 1.8, talk: 1.25, jitter: 0.035, tilt: 0 },
+  kritis: { tempo: 1.0, amp: 0.7, talk: 0.95, jitter: 0, tilt: 0.09 },
+  skeptis: { tempo: 0.9, amp: 0.6, talk: 0.85, jitter: 0, tilt: 0.15 },
+  santai: { tempo: 0.6, amp: 1.2, talk: 0.8, jitter: 0, tilt: -0.05 },
+  tegas: { tempo: 0.85, amp: 0.45, talk: 1.1, jitter: 0, tilt: 0 },
+  cerewet: { tempo: 1.25, amp: 1.3, talk: 1.6, jitter: 0.01, tilt: -0.03 },
+  sabar: { tempo: 0.6, amp: 0.8, talk: 0.8, jitter: 0, tilt: 0.05 },
+  polos: { tempo: 1.0, amp: 1.0, talk: 1.0, jitter: 0, tilt: 0.07 },
+  licik: { tempo: 0.8, amp: 0.6, talk: 0.9, jitter: 0, tilt: -0.1 },
+  serius: { tempo: 0.8, amp: 0.4, talk: 0.9, jitter: 0, tilt: 0 },
+  impulsif: { tempo: 1.5, amp: 1.5, talk: 1.3, jitter: 0.015, tilt: 0.03 },
+};
+const ROLE_TRAIT = {
+  host: 'ceria', ibu: 'cerewet', ibu_hijab: 'sabar', bapak: 'tegas', kakek: 'sabar', nenek: 'polos', anak: 'ceria',
+  remaja_cewek: 'ceria', remaja_cowok: 'impulsif', bos: 'tegas', karyawan: 'sabar', pedagang: 'cerewet', kurir: 'santai',
+  hacker: 'licik', penipu: 'licik', polisi: 'tegas', cs: 'sabar', dewi: 'impulsif', rara: 'kritis', maya: 'serius',
+  nadia: 'sabar', putri: 'santai', budi: 'polos', raka: 'panikan', bima: 'tegas', dimas: 'skeptis', eko: 'santai',
+};
+
 const MascotCharacter = ({
   position = [0, 0, 0],
   rotationY = 0,
@@ -563,7 +585,10 @@ const MascotCharacter = ({
   look = null,
   emotion = null,
   bodyScale = 1,
+  trait = 'ceria',
 }) => {
+  const TD = TRAIT_DIALS[trait] || TRAIT_DIALS.ceria;
+  const fr = frame * TD.tempo; // frame berskala tempo sifat (untuk gerak idle)
   const lk = look ? { ...DEFAULT_LOOK, ...look } : DEFAULT_LOOK;
   const SK = lk.skin;
   const SKS = lk.skinShade || shadeHex(lk.skin, 0.88);
@@ -583,31 +608,31 @@ const MascotCharacter = ({
   const isTyping = posture === 'sitting' && pose === 'sit_typing';
   const isHoldingPhone = pose === 'hold_phone';
 
-  const breatheY = Math.sin(frame / 12) * 0.012;
-  const breatheScale = 1 + Math.sin(frame / 12) * 0.012;
+  const breatheY = Math.sin(fr / 12) * 0.012 * TD.amp;
+  const breatheScale = 1 + Math.sin(fr / 12) * 0.012 * TD.amp;
   const jumpY = pose === 'cheer' ? (Math.sin(frame * 0.16) * 0.5 + 0.5) * 0.03 : 0;
   // squash & stretch saat berganti pose dan saat menekankan kata
   const transitionPop = Math.sin(t * Math.PI) * 0.012;
   const talkBeat = isTalking ? talkWave * 0.008 + emph * 0.012 : 0;
   const squash = 1 - transitionPop - talkBeat;
   const stretch = 1 + transitionPop * 0.6 + talkBeat * 0.5;
-  const sway = Math.sin(frame / 38) * 0.025;
-  const weightShift = Math.sin(frame / 38) * 0.035;
+  const sway = Math.sin(fr / 38) * 0.025 * TD.amp;
+  const weightShift = Math.sin(fr / 38) * 0.035 * TD.amp;
 
   const typeL = isTyping ? Math.sin(frame * 1.15) * 0.07 : 0;
   const typeR = isTyping ? Math.cos(frame * 1.15) * 0.07 : 0;
-  const idleL = isTyping ? 0 : Math.sin(frame / 21) * 0.04;
-  const idleR = isTyping ? 0 : Math.sin(frame / 21 + 1.7) * 0.04;
+  const idleL = isTyping ? 0 : Math.sin(fr / 21) * 0.04 * TD.amp;
+  const idleR = isTyping ? 0 : Math.sin(fr / 21 + 1.7) * 0.04 * TD.amp;
   const gesture = pose === 'stand_explain' || pose === 'present' ? Math.sin(frame * 0.2) * 0.06 + emph * 0.22 : 0;
   // gestur bicara dua tangan (kiri-kanan tidak sama) supaya tidak kaku saat tokoh berbicara
-  const talkEnergy = isTalking ? 0.45 + Math.min(1, talkWave) * 0.55 + emph * 0.5 : 0;
+  const talkEnergy = isTalking ? (0.45 + Math.min(1, talkWave) * 0.55 + emph * 0.5) * TD.talk : 0;
   const allowTalkArms = !isTyping && pose !== 'wave' && pose !== 'hold_phone' && pose !== 'panic' && pose !== 'cheer';
   const tgl = allowTalkArms ? Math.sin(frame * 0.23) * 0.13 * talkEnergy : 0;
   const tgr = allowTalkArms ? Math.sin(frame * 0.23 + 2.4) * 0.15 * talkEnergy : 0;
   const tel = allowTalkArms ? -Math.abs(Math.sin(frame * 0.23 + 0.7)) * 0.25 * talkEnergy : 0;
   const ter = allowTalkArms ? -Math.abs(Math.sin(frame * 0.23 + 3.0)) * 0.3 * talkEnergy : 0;
   const waveR = pose === 'wave' ? Math.sin(frame * 0.5) * 0.5 : 0;
-  const shake = pose === 'panic' || pose === 'angry' ? Math.sin(frame * 1.7) * 0.05 : 0;
+  const shake = (pose === 'panic' || pose === 'angry' ? Math.sin(frame * 1.7) * 0.05 : 0) + Math.sin(frame * 2.3) * TD.jitter;
 
   const L = mixArr(PA.l, PB.l);
   const R = mixArr(PA.r, PB.r);
@@ -623,7 +648,7 @@ const MascotCharacter = ({
 
   const torsoY = posture === 'standing' ? -0.34 + breatheY : -0.44 + breatheY;
   const headNod = isTalking ? talkWave * 0.035 + emph * 0.11 : 0;
-  const headRot = [H[0] + headNod, H[1] + Math.sin(frame / 17) * 0.05, H[2] + Math.sin(frame / 29) * 0.03];
+  const headRot = [H[0] + headNod, H[1] + Math.sin(fr / 17) * 0.05, H[2] + TD.tilt + Math.sin(fr / 29) * 0.03];
   const hairBounce = Math.sin(frame / 9) * 0.015 + jumpY * 0.6 + (isTalking ? talkWave * 0.012 : 0);
 
   const seatHeight = 0.12;
@@ -2230,7 +2255,7 @@ const CAST_LOOKS = {
   host: { ...DEFAULT_LOOK },
   ibu: { skin: '#e8b08a', top: '#ec4899', dress: '#db2777', hairStyle: 'bun', hair: '#1f1410', hoodie: false, pants: '#7c2d12' },
   ibu_hijab: { skin: '#eeb892', top: '#a78bfa', dress: '#7c3aed', hairStyle: 'short', hat: 'hijab', hatColor: '#6d28d9', hoodie: false },
-  bapak: { skin: '#d9a074', top: '#64748b', hairStyle: 'short', hair: '#111111', facial: 'mustache', hoodie: false, pants: '#1e293b' },
+  bapak: { skin: '#d9a074', top: '#b08d57', hairStyle: 'short', hair: '#111111', facial: 'mustache', hoodie: false, pants: '#1e293b' },
   kakek: { skin: '#e0b08a', top: '#92400e', hairStyle: 'tufts', hair: '#e5e7eb', glasses: true, hat: 'peci', facial: 'beard', hoodie: false, pants: '#3f3f46' },
   nenek: { skin: '#e5b793', top: '#16a34a', dress: '#15803d', hairStyle: 'bun', hair: '#e5e7eb', glasses: true, hoodie: false },
   anak: { skin: '#f2b78f', top: '#facc15', hairStyle: 'short', hair: '#1f1410', hoodie: false, pants: '#2563eb', headScale: 1.28, bodyScale: 0.74 },
@@ -2239,21 +2264,21 @@ const CAST_LOOKS = {
   bos: { skin: '#e0b08a', top: '#111827', tie: '#dc2626', collar: '#f8fafc', hairStyle: 'short', hair: '#222222', glasses: true, hoodie: false, pants: '#111827', bodyScale: 1.05 },
   karyawan: { skin: '#d9a074', top: '#e5e7eb', tie: '#2563eb', lanyard: '#f59e0b', collar: '#ffffff', hairStyle: 'short', hair: '#0b0b10', hoodie: false, pants: '#334155' },
   pedagang: { skin: '#cf9a6c', top: '#fef3c7', apron: '#dc2626', hat: 'cap', hatColor: '#16a34a', hairStyle: 'short', facial: 'mustache', hair: '#111111', hoodie: false, pants: '#374151' },
-  kurir: { skin: '#d9a074', top: '#f97316', stripe: '#f8fafc', hat: 'helmet', hatColor: '#f97316', hairStyle: 'short', hoodie: false, pants: '#1f2937' },
+  kurir: { skin: '#d9a074', top: '#16a34a', stripe: '#f8fafc', hat: 'helmet', hatColor: '#16a34a', hairStyle: 'short', hoodie: false, pants: '#1f2937' },
   hacker: { skin: '#c9a98e', top: '#111827', topDark: '#030712', hat: 'hood', hatColor: '#0f172a', shades: true, hairStyle: 'bald', hoodie: true, pants: '#0f172a', brow: '#020617' },
   penipu: { skin: '#cf9a6c', top: '#1f2937', hat: 'cap', hatColor: '#1f2937', shades: true, facial: 'mustache', hairStyle: 'short', hair: '#0b0b10', hoodie: false, pants: '#111827', tie: '#facc15', collar: '#e5e7eb' },
   polisi: { skin: '#d9a074', top: '#1e3a8a', hat: 'cap', hatColor: '#1e3a8a', stripe: '#facc15', facial: 'mustache', hairStyle: 'short', hair: '#111111', hoodie: false, pants: '#172554' },
-  cs: { skin: '#f0b48c', top: '#0ea5e9', collar: '#f8fafc', lanyard: '#0369a1', hairStyle: 'long', hair: '#1f1410', hoodie: false, pants: '#0f172a' },
+  cs: { skin: '#f0b48c', top: '#0ea5e9', collar: '#f8fafc', lanyard: '#0369a1', hairStyle: 'bun', hair: '#78350f', hoodie: false, pants: '#0f172a' },
   // ---- 10 karakter tambahan (5 cewek, 5 cowok) ----
-  dewi: { skin: '#f2b78f', top: '#f43f5e', hairStyle: 'pony', hair: '#7c2d12', hoodie: true, pants: '#1e293b' },
+  dewi: { skin: '#f2b78f', top: '#f8fafc', hairStyle: 'pony', hair: '#7c2d12', hoodie: true, pants: '#be185d' },
   rara: { skin: '#f0b48c', top: '#84cc16', dress: '#65a30d', hairStyle: 'long', hair: '#0b0b10', glasses: true, hoodie: false, pants: '#1f2937' },
   maya: { skin: '#e8b08a', top: '#4338ca', collar: '#f8fafc', lanyard: '#f59e0b', hairStyle: 'bun', hair: '#1f1410', glasses: true, hoodie: false, pants: '#1e1b4b' },
-  nadia: { skin: '#eeb892', top: '#0d9488', hat: 'hijab', hatColor: '#f9a8d4', glasses: true, hairStyle: 'short', hoodie: false, pants: '#334155' },
+  nadia: { skin: '#eeb892', top: '#be185d', hat: 'hijab', hatColor: '#fef3c7', glasses: true, hairStyle: 'short', hoodie: false, pants: '#334155' },
   putri: { skin: '#c68c64', top: '#8b5cf6', hat: 'cap', hatColor: '#facc15', hairStyle: 'pony', hair: '#92400e', hoodie: true, pants: '#111827' },
   budi: { skin: '#cf9a6c', top: '#16a34a', hairStyle: 'bald', facial: 'beard', hair: '#1f1410', hoodie: false, pants: '#1f2937', bodyScale: 1.04 },
-  raka: { skin: '#f0b48c', top: '#dc2626', hairStyle: 'tufts', hair: '#0b0b10', hoodie: true, pants: '#0f172a' },
+  raka: { skin: '#f0b48c', top: '#7f1d1d', hairStyle: 'tufts', hair: '#0b0b10', hoodie: true, pants: '#0f172a' },
   bima: { skin: '#b9855c', top: '#f8fafc', stripe: '#ef4444', hairStyle: 'short', hair: '#111111', facial: 'mustache', hoodie: false, pants: '#374151', bodyScale: 1.1 },
-  dimas: { skin: '#f2b78f', top: '#7c3aed', collar: '#ffffff', lanyard: '#22c55e', hairStyle: 'short', hair: '#2b1b12', glasses: true, hoodie: false, pants: '#27272a' },
+  dimas: { skin: '#f2b78f', top: '#a16207', collar: '#ffffff', lanyard: '#22c55e', hairStyle: 'tufts', hair: '#4a2c17', glasses: true, hoodie: false, pants: '#27272a' },
   eko: { skin: '#d9a074', top: '#7c2d12', collar: '#fde68a', hat: 'peci', hatColor: '#111827', facial: 'mustache', hairStyle: 'short', hair: '#111111', hoodie: false, pants: '#44403c' },
 };
 const CAST_ROLE_IDS = Object.keys(CAST_LOOKS);
@@ -2608,6 +2633,7 @@ const NEW_SET_THEMES = {
   pasar: { floor: '#a8a29e', wall: '#fde68a', accent: '#f97316' },
   kelas: { floor: '#d6b98c', wall: '#d9f99d', accent: '#16a34a' },
   sawah: { floor: '#86efac', wall: '#bfe6ff', accent: '#65a30d', outdoor: true },
+  hutan_sungai: { floor: '#86d36a', wall: '#a5e4ff', accent: '#22c55e', outdoor: true },
 };
 
 const NewSet = ({ id, frame, accent }) => {
@@ -2694,6 +2720,36 @@ const NewSet = ({ id, frame, accent }) => {
         </group>
         <PCy p={[-2.3, 2.3, -3.5]} a={[0.22, 0.22, 0.05, 24]} c="#f8fafc" rot={[Math.PI / 2, 0, 0]} />
         <PB p={[-2.3, 2.33, -3.47]} s={[0.025, 0.16, 0.01]} c="#111827" m={0} rot={[0, 0, -frame * 0.02]} />
+      </group>
+    );
+  }
+  if (id === 'hutan_sungai') {
+    const pines = [[-3.4, -3.6, 1.5], [-2.6, -3.1, 1.2], [-1.9, -3.9, 1.7], [-0.6, -3.5, 1.3], [0.7, -3.9, 1.6], [1.8, -3.3, 1.2], [2.7, -3.8, 1.5], [3.5, -3.2, 1.3], [-3.1, -2.4, 1.0], [3.2, -2.3, 1.1]];
+    const rounds = [[-2.2, -2.6, 0.9], [2.3, -2.7, 1.0], [0.1, -4.4, 1.2], [-1.2, -4.3, 1.0]];
+    return (
+      <group>
+        <mesh position={[-2.6, FY - 0.2, -5.2]} scale={[3.4, 1.7, 1.4]}><sphereGeometry args={[1, 20, 14]} /><meshStandardMaterial color="#4ca33a" roughness={1} /></mesh>
+        <mesh position={[2.4, FY - 0.3, -5.6]} scale={[3.8, 2.1, 1.4]}><sphereGeometry args={[1, 20, 14]} /><meshStandardMaterial color="#5fb946" roughness={1} /></mesh>
+        <mesh position={[0, FY - 0.4, -6.2]} scale={[5, 2.6, 1.4]}><sphereGeometry args={[1, 20, 14]} /><meshStandardMaterial color="#3f8f33" roughness={1} /></mesh>
+        {pines.map(([x, z, h], i) => (
+          <group key={i} position={[x, FY, z]} scale={h * 0.75}>
+            <PCy p={[0, 0.3, 0]} a={[0.07, 0.09, 0.6, 7]} c="#7c4a21" />
+            {[0, 1, 2].map((k) => (<mesh key={k} position={[0, 0.8 + k * 0.5, 0]} rotation={[0, i + k, 0]}><coneGeometry args={[0.62 - k * 0.14, 0.8, 7]} /><meshStandardMaterial color={['#2f8f3a', '#3ba84a', '#47b856'][(i + k) % 3]} flatShading roughness={1} /></mesh>))}
+          </group>
+        ))}
+        {rounds.map(([x, z, h], i) => (
+          <group key={i} position={[x, FY, z]} scale={h * 0.8}>
+            <PCy p={[0, 0.5, 0]} a={[0.1, 0.13, 1.0, 8]} c="#8b5a2b" />
+            <PSp p={[0, 1.35, 0]} r={0.62} c="#4cb050" m={0} />
+            <PSp p={[0.35, 1.1, 0.1]} r={0.42} c="#5ec45f" m={0} />
+            <PSp p={[-0.33, 1.15, -0.05]} r={0.45} c="#3fa046" m={0} />
+          </group>
+        ))}
+        <PB p={[0, FY + 0.02, -1.55]} s={[16, 0.03, 1.2]} c="#5cc8f2" m={0.2} r={0.25} />
+        {[0, 1, 2, 3, 4].map((i) => (<PB key={i} p={[((frame * 0.03 + i * 1.9) % 9) - 4.5, FY + 0.05, -1.55 + Math.sin(i * 2.1) * 0.35]} s={[0.9, 0.012, 0.045]} c="#ffffff" m={0} />))}
+        {[[-3.0, -1.2, 0.34], [-2.2, -1.9, 0.26], [2.9, -1.3, 0.38], [3.4, -1.8, 0.24], [0.6, -2.0, 0.2]].map(([x, z, r], i) => (<mesh key={i} position={[x, FY + r * 0.55, z]} scale={[1.3, 0.8, 1]}><dodecahedronGeometry args={[r, 0]} /><meshStandardMaterial color={['#a8a29e', '#8d8780', '#b8b2a7'][i % 3]} flatShading roughness={1} /></mesh>))}
+        {Array.from({ length: 16 }, (_, i) => (<PSp key={i} p={[-3.6 + (i * 0.47) % 7.2, FY + 0.06, 0.3 - ((i * 37) % 10) * 0.16]} r={0.045} c={['#fde047', '#f472b6', '#ffffff', '#fb923c'][i % 4]} m={0} />))}
+        {[0, 1, 2].map((i) => (<Bird key={i} x={((frame * 0.018 + i * 1.7) % 8) - 4} y={3.0 + i * 0.25} frame={frame} ph={i} />))}
       </group>
     );
   }
@@ -3131,7 +3187,15 @@ const StoryScene3D = ({
 
   const shotNow = isOutro ? 'standard' : activeStep?.shot === 'close_up' && activeStep?.ui?.type ? 'standard' : activeStep?.shot;
   const shotPrev = prevStep?.shot === 'close_up' && prevStep?.ui?.type ? 'standard' : prevStep?.shot;
-  const cNow = storyCamFor(shotNow, sceneProgress, n, spX);
+  const cNow0 = storyCamFor(shotNow, sceneProgress, n, spX);
+  // potongan kedua di tengah adegan panjang: sudut berbeda agar ritme visual tidak statis
+  const altShot = { standard: 'close_up', close_up: 'standard', wide: 'standard', low_angle: 'standard', high_angle: 'standard', orbit: 'standard' }[shotNow];
+  const cutAt = Math.round(sceneFrames * 0.56);
+  const canCut = !isOutro && n <= 2 && !activeStep?.ui?.type && sceneFrames >= 5 * fps && altShot;
+  const cutK = canCut ? Math.min(1, Math.max(0, (elapsedFrames - cutAt) / 7)) : 0;
+  const cutE = cutK * cutK * (3 - 2 * cutK);
+  const cAlt = canCut ? storyCamFor(altShot, sceneProgress, n, spX) : cNow0;
+  const cNow = { cam: cNow0.cam.map((v, i) => v + (cAlt.cam[i] - v) * cutE), look: cNow0.look.map((v, i) => v + (cAlt.look[i] - v) * cutE) };
   const cPrev = prevSame ? storyCamFor(shotPrev, 1, castPrev.length || 1, prevSpX) : cNow;
   const punch = interpolate(elapsedFrames, [0, 26], [0.1, 0], { extrapolateRight: 'clamp' });
   const driftZoom = interpolate(sceneProgress, [0, 1], [0.2, -0.32], { extrapolateRight: 'clamp' });
@@ -3237,6 +3301,7 @@ const StoryScene3D = ({
                 look={look}
                 emotion={c.emotion}
                 bodyScale={bs}
+                trait={ROLE_TRAIT[c.role] || 'ceria'}
               />
             </group>
             {emoteType && !isOutro && (
@@ -4077,6 +4142,7 @@ export const DynamicShortVideo = ({
   voiceDurationSec = 0,
   topic = '',
   topicBadge = 'EDUKASI IT',
+  seriesName = '',
   place = 'modern_studio',
   stageMode = 'presenter_stage',
   scenes = [],
@@ -4361,6 +4427,16 @@ export const DynamicShortVideo = ({
             }}
           >
             {String(hookText).toUpperCase()}
+          </div>
+        </div>
+      )}
+
+      {/* Kartu judul seri (3 detik pertama) */}
+      {seriesName && sec < 3.6 && (
+        <div style={{ position: 'absolute', top: 150, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 29, opacity: interpolate(sec, [0, 0.35, 2.9, 3.5], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }), transform: `translateY(${interpolate(hookPop, [0, 1], [-24, 0])}px)` }}>
+          <div style={{ background: 'linear-gradient(180deg,#14532d,#052e16)', border: '4px solid #fde047', borderRadius: 20, padding: '8px 30px', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }}>
+            <div style={{ color: '#fde047', fontSize: 22, fontWeight: 900, letterSpacing: 4 }}>SERI</div>
+            <div style={{ color: '#fff', fontSize: 38, fontWeight: 900, lineHeight: 1.05 }}>{String(seriesName).toUpperCase()}</div>
           </div>
         </div>
       )}

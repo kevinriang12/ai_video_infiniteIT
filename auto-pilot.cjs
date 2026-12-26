@@ -2188,6 +2188,7 @@ const THUMBNAIL_ON = String(process.env.THUMBNAIL || 'true').toLowerCase() !== '
 const THUMB_MODE = String(process.env.THUMB_MODE || 'auto').toLowerCase();
 const THUMB_MODELS = (process.env.THUMB_IMAGE_MODELS || 'gemini-3.1-flash-image,gemini-3-pro-image,gemini-2.5-flash-image')
   .split(',').map((x) => x.trim()).filter(Boolean);
+const THUMB_KEY = String(process.env.THUMB_GEMINI_KEY || '').trim(); // kunci khusus thumbnail (project berbayar), opsional
 const MASCOT_REF_PATH = path.join(PUBLIC_DIR, 'mascot_ref.png');
 
 function buildThumbGeminiPrompt(story) {
@@ -2223,8 +2224,9 @@ async function thumbViaGemini(story, outPath) {
     { responseModalities: ['TEXT', 'IMAGE'] },
   ];
   for (const model of THUMB_MODELS) {
-    for (let k = 0; k < Math.min(2, GEMINI_KEYS.length); k++) {
-      const key = GEMINI_KEYS[(keyCursor + k) % GEMINI_KEYS.length];
+    const keyList = THUMB_KEY ? [THUMB_KEY] : GEMINI_KEYS;
+    for (let k = 0; k < Math.min(2, keyList.length); k++) {
+      const key = keyList[(THUMB_KEY ? 0 : keyCursor + k) % keyList.length];
       for (const generationConfig of configs) {
         try {
           const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -2298,7 +2300,7 @@ async function generateThumbnail(story, scenes, outPath) {
   if (THUMB_MODE !== 'remotion') {
     try {
       await thumbViaGemini(story, outPath);
-      console.log('   🖼️ Thumbnail dibuat oleh model gambar Gemini.');
+      console.log(`   🖼️ Thumbnail dibuat oleh model gambar Gemini${THUMB_KEY ? ' (kunci khusus thumbnail)' : ''}.`);
       return outPath;
     } catch (e) {
       console.warn(`   ℹ️ Thumbnail Gemini dilewati (${String(e.message).slice(0, 90)}).`);

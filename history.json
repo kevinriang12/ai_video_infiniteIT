@@ -873,5 +873,18 @@
     "stageSeq": "toko_online>studio",
     "series": "Waspada Siber Budi",
     "createdAt": "2026-12-26T18:30:32.413Z"
+  },
+  {
+    "title": "File Sudah Dihapus Tapi Masih Bisa Dilihat?! 😱💻 #Shorts #InfiniteIT",
+    "topic": "kenapa file yang sudah dihapus belum benar-benar hilang",
+    "category": "CLOUD & DATA",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "cerita",
+    "hook": "Sumpah panik banget! Foto dokumen rahasia yang sudah aku hapus bersih, kok bisa dimunculkan lagi?!",
+    "actionSeq": "story:8",
+    "stageSeq": "kafe>studio",
+    "series": "Rahasia Data Raka",
+    "createdAt": "2026-12-26T22:27:19.407Z"
   }
 ]

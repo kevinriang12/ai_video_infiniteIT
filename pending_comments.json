@@ -1,10 +1,5 @@
 [
   {
-    "videoId": "xVnazttaaEI",
-    "text": "Kalau kamu punya akses AI gambar, kira-kira ide bisnis visual apa yang mau kamu coba pertama kali? Tulis di bawah ya!",
-    "createdAt": 1798114812408
-  },
-  {
     "videoId": "qVkq-9pJSSI",
     "text": "Laptop kamu saat ini masih pakai HDD lama atau udah beralih ke SSD nih? Cerita di kolom komentar ya!",
     "createdAt": 1798180356437
@@ -13,5 +8,10 @@
     "videoId": "KkmWmjuDqeg",
     "text": "Kamu tipe yang ngetik pakai 10 jari atau teknik 11 jari alias cuma telunjuk kanan kiri nih? Tulis di komentar!",
     "createdAt": 1798200984354
+  },
+  {
+    "videoId": "YxD9oUnaUes",
+    "text": "Fitur tersembunyi di HP apa lagi yang menurut kamu paling berguna tapi jarang diketahui orang?",
+    "createdAt": 1798257059875
   }
 ]

@@ -2359,30 +2359,10 @@ async function flushPendingComments(force = false) {
 // ============================================================================
 // THUMBNAIL OTOMATIS (murni dibuat dari topik, bukan potongan video)
 //   THUMBNAIL=true|false          : aktif/nonaktif (default true)
-//   THUMB_MODE=auto|gemini|remotion: auto = coba model gambar Gemini dulu, gagal -> karakter 3D Remotion
-//   THUMB_IMAGE_MODELS=...        : daftar model gambar Gemini dipisah koma
+//   Gratis sepenuhnya: dirender Remotion dari karakter 3D (tanpa API gambar berbayar)
 // ============================================================================
 const THUMBNAIL_ON = String(process.env.THUMBNAIL || 'true').toLowerCase() !== 'false';
-const THUMB_MODE = String(process.env.THUMB_MODE || 'auto').toLowerCase();
-const THUMB_MODELS = (process.env.THUMB_IMAGE_MODELS || 'gemini-3.1-flash-image,gemini-3-pro-image,gemini-2.5-flash-image')
-  .split(',').map((x) => x.trim()).filter(Boolean);
-const THUMB_KEY = String(process.env.THUMB_GEMINI_KEY || '').trim(); // kunci khusus thumbnail (project berbayar), opsional
-const MASCOT_REF_PATH = path.join(PUBLIC_DIR, 'mascot_ref.png');
 
-function buildThumbGeminiPrompt(story) {
-  const title = story.thumbTitle || story.hookText || story.topicBadge;
-  const ribbon = story.thumbRibbon || '';
-  const visual = story.thumbVisual || `a shocked character reacting to the problem about: ${story.topicBadge}`;
-  return [
-    'Create a vertical 9:16 YouTube Shorts thumbnail, glossy 3D cartoon render (Pixar-like), vibrant, high contrast, cinematic lighting, very clean and eye-catching.',
-    'MAIN CHARACTER: the boy mascot from the reference image (curly black hair, blue hoodie). Keep his face, hair and outfit identical. He shows a strong expression that fits the story (shocked / worried).',
-    `SCENE: ${visual}. Add 2-3 relevant glowing icons or props (warning signs, magnifier, phone, lock) but keep the layout uncluttered.`,
-    `TEXT (spell EXACTLY, Indonesian, no other text anywhere): giant bold glossy yellow 3D headline with dark red outline at the top: "${title}".`,
-    ribbon ? `A red rounded banner at the bottom with white and yellow text: "${ribbon}".` : '',
-    `Top center: small dark rounded pill logo with cyan border reading "INFINITE IT", and a small red badge under it reading "${story.topicBadge}".`,
-    'No watermark, no extra words, no gibberish text.',
-  ].filter(Boolean).join('\n');
-}
 
 function shrinkThumb(inPath, outPath) {
   const { spawnSync } = require('child_process');
@@ -2391,53 +2371,6 @@ function shrinkThumb(inPath, outPath) {
   return false;
 }
 
-async function thumbViaGemini(story, outPath) {
-  const prompt = buildThumbGeminiPrompt(story);
-  const parts = [{ text: prompt }];
-  if (fs.existsSync(MASCOT_REF_PATH)) {
-    parts.push({ inline_data: { mime_type: 'image/png', data: fs.readFileSync(MASCOT_REF_PATH).toString('base64') } });
-  }
-  const configs = [
-    { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '9:16' } },
-    { responseModalities: ['TEXT', 'IMAGE'] },
-  ];
-  for (const model of THUMB_MODELS) {
-    const keyList = THUMB_KEY ? [THUMB_KEY] : GEMINI_KEYS;
-    for (let k = 0; k < Math.min(2, keyList.length); k++) {
-      const key = keyList[(THUMB_KEY ? 0 : keyCursor + k) % keyList.length];
-      for (const generationConfig of configs) {
-        try {
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-            signal: AbortSignal.timeout(120000),
-            body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
-          });
-          if (!res.ok) {
-            const t = await res.text();
-            const st = res.status;
-            if (st === 400) continue; // coba konfigurasi berikutnya
-            console.warn(`   ℹ️ Model gambar ${model} [${THUMB_KEY ? 'kunci khusus thumbnail' : 'kunci umum'}]: HTTP ${st} ${t.replace(/\s+/g, ' ').replace(/AIza[0-9A-Za-z_-]+/g, '***').slice(0, 170)}`);
-            throw Object.assign(new Error('skip'), { skipModel: true });
-          }
-          const data = await res.json();
-          const outParts = data?.candidates?.[0]?.content?.parts || [];
-          const img = outParts.find((x) => (x.inlineData || x.inline_data) && !x.thought);
-          const b64 = img && (img.inlineData || img.inline_data).data;
-          if (!b64) continue;
-          const raw = outPath + '.raw';
-          fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
-          if (shrinkThumb(raw, outPath)) { fs.unlinkSync(raw); return outPath; }
-          if (fs.statSync(raw).size < 1.95 * 1024 * 1024) { fs.renameSync(raw, outPath); return outPath; }
-          fs.unlinkSync(raw);
-        } catch (e) {
-          if (e.skipModel) { k = 99; break; }
-        }
-      }
-    }
-  }
-  throw new Error('model gambar Gemini tidak tersedia / kuota habis');
-}
 
 function pickThumbScene(scenes) {
   const list = (scenes || []).filter((s) => Array.isArray(s.cast) && s.cast.length);
@@ -2475,19 +2408,9 @@ function thumbViaRemotion(story, scenes, outPath) {
 
 async function generateThumbnail(story, scenes, outPath) {
   if (!THUMBNAIL_ON) return null;
-  if (THUMB_MODE !== 'remotion') {
-    try {
-      await thumbViaGemini(story, outPath);
-      console.log(`   🖼️ Thumbnail dibuat oleh model gambar Gemini${THUMB_KEY ? ' (kunci khusus thumbnail)' : ''}.`);
-      return outPath;
-    } catch (e) {
-      console.warn(`   ℹ️ Thumbnail Gemini dilewati (${String(e.message).slice(0, 90)}).`);
-      if (THUMB_MODE === 'gemini') return null;
-    }
-  }
   try {
     await thumbViaRemotion(story, scenes, outPath);
-    console.log('   🖼️ Thumbnail dibuat dari karakter 3D (cadangan).');
+    console.log('   🖼️ Thumbnail dibuat dari karakter 3D (gratis).');
     return outPath;
   } catch (e) {
     console.warn(`   ⚠️ Thumbnail gagal dibuat: ${String(e.message).slice(0, 160)}`);

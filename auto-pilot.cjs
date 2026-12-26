@@ -2024,7 +2024,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     const chunks = [];
     for (let i = 0; i < scenes.length; i++) {
       console.log(`   • TTS adegan ${i + 1}/${scenes.length}...`);
-      const r = await requestTtsWithRetry(scenes[i].phonetic, 2, scenes[i].emotion);
+      const r = await requestTtsWithRetry(scenes[i].phonetic, 2, scenes[i].emotion, scenes[i].voice || voiceForSpeaker(scenes[i].speaker));
       if (i === 0) sampleRate = r.sampleRate;
       chunks.push(normalizePcm(r.pcm));
       if (i < scenes.length - 1) await sleep(1000);

@@ -1052,7 +1052,7 @@ const CAST_CATALOG = {
   bapak: 'Bapak-bapak berkumis (kaos abu)',
   kakek: 'Kakek berpeci & berjanggut putih',
   nenek: 'Nenek berkacamata (kebaya hijau)',
-  anak: 'Anak kecil (kaos kuning)',
+  anak: 'Anak kecil perempuan (kaos kuning)',
   remaja_cewek: 'Remaja perempuan rambut panjang (hoodie tosca)',
   remaja_cowok: 'Remaja laki-laki bertopi merah (hoodie oranye)',
   bos: 'Bos/atasan berjas & dasi merah',
@@ -1074,18 +1074,82 @@ const CAST_CATALOG = {
   dimas: 'Dimas (COWOK, kacamata, kemeja ungu + tanda pengenal) - staf IT/teman yang paham teknologi',
   eko: 'Eko (COWOK, peci hitam, kumis, baju batik cokelat) - warga/pedagang tradisional',
 };
-// Suara Gemini per karakter (Kak Infi = TTS_VOICE, default Puck). Nama suara yang tak dikenal otomatis jatuh ke suara utama.
-const VOICE_BY_ROLE = {
-  ibu: 'Sulafat', ibu_hijab: 'Vindemiatrix', bapak: 'Charon', kakek: 'Algenib', nenek: 'Gacrux', anak: 'Leda',
-  remaja_cewek: 'Aoede', remaja_cowok: 'Fenrir', bos: 'Orus', karyawan: 'Iapetus', pedagang: 'Rasalgethi', kurir: 'Umbriel',
-  hacker: 'Alnilam', penipu: 'Enceladus', polisi: 'Schedar', cs: 'Despina',
-  dewi: 'Laomedeia', rara: 'Autonoe', maya: 'Kore', nadia: 'Callirrhoe', putri: 'Pulcherrima',
-  budi: 'Sadaltager', raka: 'Achird', bima: 'Zubenelgenubi', dimas: 'Sadachbia', eko: 'Algieba',
+// ---------------------------------------------------------------------------
+// PROFIL KARAKTER: gender, suara Gemini, sifat, ekspresi bawaan, gaya bicara.
+// Kak Infi (host) memakai TTS_VOICE (default Puck). Karakter lain TIDAK BOLEH memakai suara itu,
+// dan karakter cewek hanya boleh memakai suara cewek.
+// ---------------------------------------------------------------------------
+const VOICES_FEMALE = ['Sulafat', 'Vindemiatrix', 'Gacrux', 'Leda', 'Aoede', 'Despina', 'Laomedeia', 'Autonoe', 'Kore', 'Callirrhoe', 'Pulcherrima', 'Zephyr', 'Erinome', 'Achernar'];
+const VOICES_MALE = ['Puck', 'Charon', 'Algenib', 'Fenrir', 'Orus', 'Iapetus', 'Rasalgethi', 'Umbriel', 'Alnilam', 'Enceladus', 'Schedar', 'Sadaltager', 'Achird', 'Zubenelgenubi', 'Sadachbia', 'Algieba'];
+const genderOfVoice = (v) => (VOICES_FEMALE.includes(v) ? 'f' : VOICES_MALE.includes(v) ? 'm' : '?');
+const ROLE_PROFILE = {
+  host: { g: 'm', voice: null, trait: 'ceria', emo: 'senang', pose: 'stand_explain', emote: 'idea', style: 'ramah, menjelaskan pakai analogi sehari-hari, kalimat sedang, penghubung "nah", "jadi gini"' },
+  ibu: { g: 'f', voice: 'Sulafat', trait: 'cerewet', emo: 'khawatir', pose: 'hands_hips', emote: 'sweat', style: 'cerewet, kalimat panjang berantai, "aduh", "ya ampun", "gimana sih ini"' },
+  ibu_hijab: { g: 'f', voice: 'Vindemiatrix', trait: 'sabar', emo: 'netral', pose: 'stand_explain', emote: 'question', style: 'lembut dan sopan, "Alhamdulillah", "Masya Allah", kalimat sedang' },
+  bapak: { g: 'm', voice: 'Charon', trait: 'tegas', emo: 'netral', pose: 'hands_hips', emote: 'anger', style: 'singkat dan berat, "Hmm", "Wah gawat", "Sini bapak lihat"' },
+  kakek: { g: 'm', voice: 'Algenib', trait: 'sabar', emo: 'netral', pose: 'stand_explain', emote: 'question', style: 'pelan bertutur, "dulu zaman kakek", "nak", sedikit terkekeh' },
+  nenek: { g: 'f', voice: 'Gacrux', trait: 'polos', emo: 'bingung', pose: 'think', emote: 'question', style: 'polos, sering salah paham istilah teknologi, "duh", "apa itu, nak?"' },
+  anak: { g: 'f', voice: 'Leda', trait: 'ceria', emo: 'semangat', pose: 'cheer', emote: 'sparkle', style: 'polos dan penasaran, kalimat pendek, banyak "kenapa?", "kok bisa?"' },
+  remaja_cewek: { g: 'f', voice: 'Aoede', trait: 'ceria', emo: 'senang', pose: 'hold_phone', emote: 'heart', style: 'gaul kekinian, "serius deh", "gila sih", kalimat pendek, nada naik' },
+  remaja_cowok: { g: 'm', voice: 'Fenrir', trait: 'impulsif', emo: 'semangat', pose: 'cheer', emote: 'sparkle', style: 'heboh, "wih", "gokil", "bro", potongan kalimat pendek' },
+  bos: { g: 'm', voice: 'Orus', trait: 'tegas', emo: 'marah', pose: 'hands_hips', emote: 'anger', style: 'formal dan memerintah, "Saya tidak mau tahu", kalimat pendek' },
+  karyawan: { g: 'm', voice: 'Iapetus', trait: 'sabar', emo: 'khawatir', pose: 'stand_explain', emote: 'sweat', style: 'sopan dan formal, "Baik, Pak", "Mohon maaf", sedikit gugup' },
+  pedagang: { g: 'm', voice: 'Rasalgethi', trait: 'cerewet', emo: 'senang', pose: 'present', emote: 'coin', style: 'ramah logat pasar, "Ayo ayo", "Mas, Mbak", banyak kata sapaan' },
+  kurir: { g: 'm', voice: 'Umbriel', trait: 'santai', emo: 'netral', pose: 'stand_explain', emote: null, style: 'santai dan singkat, "Paket!", "Siap kak", tanpa basa-basi' },
+  hacker: { g: 'm', voice: 'Alnilam', trait: 'licik', emo: 'licik', pose: 'hands_hips', emote: 'anger', style: 'dingin dan sinis, pelan, "Heh", "terlalu mudah", kalimat pendek' },
+  penipu: { g: 'm', voice: 'Enceladus', trait: 'licik', emo: 'licik', pose: 'hands_hips', emote: 'coin', style: 'manis membujuk setengah berbisik, "Tenang aja", "Cepat ya, sebelum hangus"' },
+  polisi: { g: 'm', voice: 'Schedar', trait: 'tegas', emo: 'netral', pose: 'stand_explain', emote: null, style: 'formal lugas, "Bapak/Ibu", "mohon tenang", urut dan jelas' },
+  cs: { g: 'f', voice: 'Despina', trait: 'sabar', emo: 'senang', pose: 'stand_explain', emote: null, style: 'sopan baku, "Dengan senang hati", "Ada yang bisa kami bantu?"' },
+  dewi: { g: 'f', voice: 'Laomedeia', trait: 'impulsif', emo: 'semangat', pose: 'cheer', emote: 'sparkle', style: 'cepat dan antusias, "serius?!", "gas", kalimat pendek beruntun' },
+  rara: { g: 'f', voice: 'Autonoe', trait: 'kritis', emo: 'curiga', pose: 'think', emote: 'question', style: 'banyak bertanya, "tapi kok bisa?", "buktinya mana?", kalimat tanya' },
+  maya: { g: 'f', voice: 'Kore', trait: 'serius', emo: 'netral', pose: 'stand_explain', emote: null, style: 'rapi dan berdata, "secara teknis", kalimat jelas dan tertata' },
+  nadia: { g: 'f', voice: 'Callirrhoe', trait: 'sabar', emo: 'senang', pose: 'present', emote: 'idea', style: 'lembut seperti guru, "pelan-pelan ya", menjelaskan bertahap' },
+  putri: { g: 'f', voice: 'Pulcherrima', trait: 'santai', emo: 'netral', pose: 'hold_phone', emote: null, style: 'santai gaul, "btw", "lowkey", "yaudah", nada datar enak' },
+  budi: { g: 'm', voice: 'Sadaltager', trait: 'polos', emo: 'bingung', pose: 'think', emote: 'question', style: 'polos, "hah? kok bisa?", "ooh gitu", kalimat sangat pendek' },
+  raka: { g: 'm', voice: 'Achird', trait: 'panikan', emo: 'takut', pose: 'panic', emote: 'sweat', style: 'panik dan terputus-putus, "waduh!", "gimana nih!", banyak tanda seru' },
+  bima: { g: 'm', voice: 'Zubenelgenubi', trait: 'tegas', emo: 'netral', pose: 'hands_hips', emote: null, style: 'berat dan mantap, "dengar", "saya sudah lama begini", ritme pelan' },
+  dimas: { g: 'm', voice: 'Sadachbia', trait: 'skeptis', emo: 'curiga', pose: 'think', emote: 'question', style: 'datar dan cerdas, "hmm, secara teknis", "coba cek dulu", ragu pada klaim' },
+  eko: { g: 'm', voice: 'Algieba', trait: 'santai', emo: 'senang', pose: 'stand_explain', emote: null, style: 'santai logat Jawa ringan, "lho", "wong", "ya wis", ritme lambat' },
 };
+const VOICE_BY_ROLE = Object.fromEntries(Object.entries(ROLE_PROFILE).filter(([, v]) => v.voice).map(([k, v]) => [k, v.voice]));
 const VOICE_MULTI = String(process.env.VOICE_MULTI || 'true').toLowerCase() !== 'false';
+const genderOfRole = (role) => (ROLE_PROFILE[role] ? ROLE_PROFILE[role].g : 'm');
 function voiceForSpeaker(role) {
   if (!VOICE_MULTI || !role || role === 'host' || role === 'narator') return TTS_VOICE;
-  return VOICE_BY_ROLE[role] || TTS_VOICE;
+  const prof = ROLE_PROFILE[role];
+  if (!prof) return TTS_VOICE;
+  return prof.voice || (prof.g === 'f' ? VOICES_FEMALE[0] : VOICES_MALE[1]);
+}
+// Rencana suara satu video: setiap tokoh unik, sesuai gender, tidak ada yang memakai suara host.
+function assignVideoVoices(roles) {
+  const plan = { host: TTS_VOICE, narator: TTS_VOICE };
+  const used = new Set([TTS_VOICE]);
+  const fixes = [];
+  const spare = (g) => (g === 'f' ? VOICES_FEMALE : VOICES_MALE).filter((v) => !used.has(v) && v !== TTS_VOICE);
+  [...new Set(roles)].filter((r) => r !== 'host' && r !== 'narator').forEach((role) => {
+    const g = genderOfRole(role);
+    let v = voiceForSpeaker(role);
+    if (genderOfVoice(v) !== g) { fixes.push(`${role}: suara ${v} salah gender`); v = null; }
+    else if (used.has(v)) { fixes.push(`${role}: suara ${v} bentrok`); v = null; }
+    if (!v) v = spare(g)[0];
+    if (!v) throw new Error(`Tidak ada suara ${g === 'f' ? 'cewek' : 'cowok'} tersisa untuk ${role}`);
+    plan[role] = v;
+    used.add(v);
+  });
+  return { plan, fixes };
+}
+function validateVoicePlan(plan) {
+  const errs = [];
+  const seen = new Map();
+  Object.entries(plan).forEach(([role, v]) => {
+    if (role === 'host' || role === 'narator') return;
+    if (genderOfRole(role) === 'f' && (genderOfVoice(v) !== 'f' || v === TTS_VOICE)) errs.push(`${role} (cewek) memakai suara ${v}`);
+    if (genderOfRole(role) === 'm' && genderOfVoice(v) === 'f') errs.push(`${role} (cowok) memakai suara cewek ${v}`);
+    if (v === TTS_VOICE) errs.push(`${role} memakai suara host (${v})`);
+    if (seen.has(v)) errs.push(`${role} dan ${seen.get(v)} sama-sama ${v}`);
+    seen.set(v, role);
+  });
+  return errs;
 }
 const CAST_ROLES = Object.keys(CAST_CATALOG);
 const STORY_SETS = {
@@ -1104,6 +1168,7 @@ const STORY_SETS = {
   pasar: 'pasar tradisional (lapak buah, tenda warna-warni)',
   kelas: 'ruang kelas/pelatihan (papan tulis, bangku, globe)',
   sawah: 'sawah terasering & gunung (pondok, burung)',
+  hutan_sungai: 'hutan & sungai berbatu (pohon pinus/bulat, bukit hijau, sungai mengalir, bunga)',
   studio: 'studio polos (untuk penjelasan inti)',
 };
 const STORY_POSES = ['stand_explain', 'point_side', 'present', 'think', 'hold_phone', 'cheer', 'shocked_alert', 'thumbs_up', 'wave', 'sad', 'angry', 'panic', 'hands_hips', 'sit_typing'];
@@ -1114,10 +1179,17 @@ const STORY_SHOTS = ['standard', 'close_up', 'wide', 'low_angle', 'high_angle', 
 const STORY_WAKTU = ['pagi', 'siang', 'sore', 'malam'];
 const VOICE_MOODS = ['penasaran', 'kaget', 'serius', 'semangat', 'santai'];
 
+function castLines() {
+  return Object.entries(CAST_CATALOG).map(([k, v]) => {
+    const pf = ROLE_PROFILE[k];
+    return `  - ${k}: ${v} | ${pf.g === 'f' ? 'CEWEK' : 'COWOK'} | sifat: ${pf.trait} | gaya bicara: ${pf.style}`;
+  }).join('\n');
+}
+
 function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [], recentSets = [] }) {
   const lines = (obj) => Object.entries(obj).map(([k, v]) => `  - ${k}: ${v}`).join('\n');
   const props = (topicPick.propsPool || VALID_PROPS).join(', ');
-  return `Kamu adalah storyteller konten Shorts "INFINITE IT". Gaya ngomongnya santai, akrab, LISAN banget seperti ngobrol sama teman (bukan baca artikel, bukan kuliah). Ubah TOPIK di bawah menjadi MINI CERITA berkarakter yang mengalir mulus, emosinya naik-turun terasa, tidak lompat-lompat, memberi ilmu yang akurat, dan ditutup IDE BISNIS yang nyambung alami.
+  return `Kamu adalah storyteller konten Shorts "INFINITE IT". Gaya ngomongnya santai, akrab, LISAN banget seperti ngobrol sama teman (bukan baca artikel, bukan kuliah). Ubah TOPIK di bawah menjadi MINI CERITA berkarakter yang mengalir mulus, emosinya naik-turun terasa, tidak lompat-lompat, memberi ilmu yang akurat, dan ditutup dengan PELUANG yang hanya TERSIRAT dari alur cerita (tanpa disebut terang-terangan).
 
 TOPIK ILMU YANG HARUS TERSELIP: ${topicPick.topic}
 KATEGORI: ${topicPick.category}
@@ -1127,7 +1199,7 @@ STRUKTUR 6-8 ADEGAN (tiap adegan 14-24 kata, 1-2 kalimat, supaya napas cerita le
  2. KONTEKS & MASALAH (2 adegan): lanjutkan kejadian dengan sambungan lisan ("Eh, tiba-tiba...", "Gak disangka...", "Di situ mulai panik..."). Tokoh bingung/kaget/kesal.
  3. BEDAH TEKNIS (2 adegan): Kak Infi (host) menjelaskan cara kerjanya dengan analogi sehari-hari yang akurat.
  4. SOLUSI & HASIL (1-2 adegan): 2 langkah aman yang langsung dipraktikkan tokoh, lalu tokoh lega.
- 5. IDE BISNIS & PENUTUP (1-2 adegan terakhir): sambungkan halus ("Nah, dari kejadian kayak gini sebenernya ada peluang jasa...") sebut usahanya apa, siapa yang butuh, cara mulai modal kecil (boleh contoh kisaran harga sebagai ilustrasi, tanpa janji untung, tanpa ide yang merugikan orang). Tutup dengan cliffhanger "Besok: ..." atau pertanyaan komentar yang memancing penonton menyebut ide bisnisnya.
+ 5. PENUTUP TERSIRAT (1-2 adegan terakhir): tunjukkan lewat KEJADIAN/DIALOG tokoh bahwa masalah tadi dialami banyak orang di sekitar dan ada yang butuh bantuan (mis. tetangga ramai minta dibantu, tokoh jadi tempat bertanya, orang lain antre minta dibantu). Penonton yang menyimpulkan sendiri ada peluangnya. DILARANG KERAS menyebut kata/frasa: usaha, bisnis, jualan, berjualan, dagang, jasa, modal, untung, cuan, omzet, buka toko, rintis, startup, harga, atau menyebut jenis usaha tertentu. Tutup dengan ringkasan satu kalimat tentang pelajarannya + ajakan Simpan/Follow, atau cliffhanger "Besok: ...".
 Total 6-8 adegan, sekitar ${STORY_WORDS_MIN}-${STORY_WORDS_MAX} kata. Durasi mengikuti isi cerita, yang penting tuntas.
 
 ATURAN SUARA ("phonetic") - PENTING AGAR TIDAK BOCOR/DIBACA SALAH:
@@ -1135,6 +1207,8 @@ ATURAN SUARA ("phonetic") - PENTING AGAR TIDAK BOCOR/DIBACA SALAH:
 - Bahasa ngobrol Indonesia alami: pakai penghubung lisan ("nah", "eh", "ternyata", "lho", "padahal", "coba bayangin") dan tanda baca ekspresif (?, ?!, !, ..., koma) agar intonasi suara hidup tanpa instruksi tambahan.
 - Ejaan fonetik istilah Inggris/singkatan (spasi, tanpa tanda hubung): QR code -> kyu ar kod, QRIS -> kyuris, USB -> yu es bi, OTP -> oh te pe, PIN -> pin, Wi-Fi -> wai fai, VPN -> vi pi en, RAM -> ram, AI -> ei ai, malware -> malwer, phishing -> fising, scam -> skem, hacker -> heker, scan -> sken, update -> apdeit, backup -> bekap, setting -> seting, download -> daunlod, install -> instol, cloud -> klaud, server -> serfer, file -> fail, browser -> brauser, cookie -> kuki, cache -> kes, password -> pasword, online -> onlain, link -> link.
 - Jangan mengarang statistik resmi atau menyebut korban/merek nyata. Cerita FIKSI terinspirasi kejadian umum. Fakta teknis akurat; jangan ajarkan cara menyerang orang lain.
+- Gaya bicara tiap tokoh WAJIB mengikuti "gaya bicara" & "sifat" di daftar karakter: beda pilihan kata, panjang kalimat, dan ritme (panikan putus-putus, tegas singkat, cerewet panjang, kritis banyak bertanya, santai datar, sabar lembut, dst.). Jangan membuat semua tokoh terdengar sama.
+- Ekspresi, emote, dan pose tokoh mengikuti sifatnya (panikan -> takut/sweat, kritis -> curiga/question, tegas -> hands_hips, santai -> netral/lega, dst.).
 - Dialog boleh ditulis langsung di narasi (contoh: Bu Sari menjerit, "Lho, kok saldonya habis?!").
 - Judul yang SUDAH ada di channel (cari sudut berbeda): [${existingTitles.slice(0, 70).map((t) => String(t).replace(/#\S+/g, '').trim()).join(' | ') || 'belum ada'}]
 - Nama seri yang sudah dipakai: [${recentSeries.join(' | ') || 'belum ada'}] (boleh lanjut satu seri atau buat seri baru yang catchy).
@@ -1152,8 +1226,8 @@ ATURAN KONTINUITAS VISUAL (agar tidak lompat-lompat):
 KOMPONEN VISUAL YANG TERSEDIA (WAJIB hanya memakai id dari daftar ini, supaya bisa dirender):
 LOKASI ("set"):
 ${lines(STORY_SETS)}
-KARAKTER ("role"):
-${lines(CAST_CATALOG)}
+KARAKTER ("role") beserta SIFAT & GAYA BICARANYA (jaga konsisten, tiap tokoh harus terdengar BERBEDA):
+${castLines()}
 POSE: ${STORY_POSES.join(', ')} (sit_typing = duduk mengetik di meja)
 EMOSI WAJAH: ${STORY_EMOTIONS.join(', ')}
 EMOTE di atas kepala (opsional): ${STORY_EMOTES.join(', ')}
@@ -1172,11 +1246,10 @@ ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
  "thumbTitle": "2-4 kata KAPITAL clickbait JUJUR untuk judul THUMBNAIL (maks 22 karakter), contoh: AWAS QRIS PALSU!",
  "thumbRibbon": "2-4 kata KAPITAL penegas dampak untuk pita bawah thumbnail (maks 24 karakter), contoh: SALDO LUDES TERKURAS!",
  "thumbVisual": "1 kalimat BAHASA INGGRIS: situasi & benda utama di thumbnail (contoh: shocked boy holding a phone showing balance Rp0 next to a fake QR code sticker on a cafe table)",
- "bizIdea": "1 kalimat ringkas ide bisnis dari cerita ini (contoh: Jasa audit keamanan HP untuk UMKM)",
- "ytDescription": "3 bagian singkat: (1) ringkasan cerita memancing penasaran, (2) '💡 IDE BISNIS:' penjelasan 2-3 kalimat ide bisnis & cara mulai (tanpa janji untung), (3) ajakan follow INFINITE IT + 8-10 hashtag termasuk #Shorts #InfiniteIT",
+ "ytDescription": "2 bagian singkat: (1) ringkasan cerita memancing penasaran + 1 tips inti, (2) ajakan follow INFINITE IT + 8-10 hashtag termasuk #Shorts #InfiniteIT (JANGAN menyebut ide usaha/bisnis)",
  "ytTags": ["10-12 kata kunci SEO tanpa #"],
- "firstComment": "1 pertanyaan komentar pertama yang mengajak penonton menyebut ide bisnis/pengalaman mereka",
- "outroTitle": "pertanyaan ajakan singkat (maks 55 karakter)",
+ "firstComment": "1 pertanyaan komentar pertama yang mengajak penonton berbagi pengalaman atau pendapat tentang kejadian di cerita",
+ "outroTitle": "pertanyaan ajakan singkat tentang pengalaman/pendapat penonton (maks 55 karakter, jangan menyebut usaha/bisnis)",
  "outroDesc": "1 kalimat ajakan follow INFINITE IT",
  "scenes": [
   {
@@ -1237,6 +1310,14 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
         emote: STORY_EMOTES.includes(c.emote) ? c.emote : undefined,
       }));
     if (!cast.length) cast = [{ role: 'host', pose: 'stand_explain', emotion: 'netral' }];
+    // ekspresi/pose/emote bawaan mengikuti sifat tokoh bila Gemini hanya memberi nilai generik
+    cast.forEach((c, ci) => {
+      const pf = ROLE_PROFILE[c.role];
+      if (!pf || c.role === 'host') return;
+      if (c.emotion === 'netral' && pf.emo) c.emotion = pf.emo;
+      if (c.pose === 'stand_explain' && pf.pose && (i + ci) % 2 === 0) c.pose = pf.pose;
+      if (!c.emote && pf.emote && (i + ci) % 3 === 0) c.emote = pf.emote;
+    });
     // posisi tokoh dijaga stabil: pakai slot yang sama untuk tokoh yang sama di lokasi yang sama
     const layout = cast.length === 1 ? ['C'] : cast.length === 2 ? ['CL', 'CR'] : ['L', 'C', 'R'];
     const taken = new Set();
@@ -1253,7 +1334,8 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
     cast.forEach((c) => usedRoles.add(c.role));
 
     let speaker = String(s.speaker || '').trim();
-    if (speaker !== 'narator' && !cast.some((c) => c.role === speaker)) speaker = cast[0].role;
+    // speaker tidak valid = anggap narasi (suara host), bukan memaksa tokoh pertama yang bisa beda gender
+    if (speaker !== 'narator' && !cast.some((c) => c.role === speaker)) speaker = 'narator';
 
     const phonetic = s.phonetic.trim();
     const subtitle = String(s.subtitle || phonetic).trim();
@@ -1328,36 +1410,54 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
   scenes.forEach((x) => { if (x.shot === 'close_up' && ++closeUps > 2) x.shot = 'standard'; });
   if (usedSets.size < 2) console.warn('   ⚠️ Cerita hanya memakai 1 lokasi.');
 
+  // ---- Hapus penyebutan usaha/bisnis eksplisit di adegan penutup ----
+  const BIZ_RE = /\b(usaha|bisnis|jualan|berjualan|dagang|berdagang|jasa|modal|untung|cuan|omzet|rintis|merintis|startup|buka toko|buka warung)\b/i;
+  const scrubSentences = (txt) => String(txt || '').split(/(?<=[.!?…])\s+/).filter((sn) => sn.trim() && !BIZ_RE.test(sn)).join(' ').trim();
+  scenes.slice(-2).forEach((sc) => {
+    if (!BIZ_RE.test(sc.phonetic) && !BIZ_RE.test(sc.subtitle)) return;
+    const ph = scrubSentences(sc.phonetic);
+    const sb = scrubSentences(sc.subtitle);
+    console.log('   ℹ️ Kalimat penyebut usaha/bisnis di adegan penutup dihapus.');
+    sc.phonetic = ph || 'Nah, simpan video ini ya, dan follow Infinite IT buat cerita seru berikutnya!';
+    sc.subtitle = sb || 'Nah, simpan video ini ya, dan follow Infinite IT buat cerita seru berikutnya!';
+    if (sc.highlight && !sc.subtitle.toLowerCase().includes(sc.highlight.toLowerCase())) sc.highlight = '';
+  });
+  // ---- Rencana suara: tiap tokoh unik, sesuai gender, tidak ada yang memakai suara host ----
+  const castRoles = scenes.flatMap((x) => x.cast.map((c) => c.role));
+  const { plan: voicePlan, fixes: voiceFixes } = assignVideoVoices([...castRoles, ...scenes.map((x) => x.speaker)]);
+  const voiceErrs = validateVoicePlan(voicePlan);
+  if (voiceErrs.length) throw new Error(`Rencana suara tidak valid: ${voiceErrs.join('; ')}`);
+  if (voiceFixes.length) console.log(`   ℹ️ Suara dikoreksi: ${voiceFixes.join(' | ')}`);
+  scenes.forEach((x) => { x.voice = VOICE_MULTI ? (voicePlan[x.speaker] || TTS_VOICE) : TTS_VOICE; });
+
   let title = String(parsed.youtubeTitle || `${topicPick.topic} #Shorts`).trim();
   if (!/#shorts/i.test(title) && title.length <= 92) title = `${title} #Shorts`;
   title = title.slice(0, 100);
 
-  const bizIdea = String(parsed.bizIdea || '').trim().slice(0, 160);
   const seriesName = String(parsed.seriesName || '').trim().slice(0, 60);
   let ytDescription = String(parsed.ytDescription || '').trim();
-  if (bizIdea && !/ide bisnis/i.test(ytDescription)) ytDescription = `${ytDescription}\n\n💡 IDE BISNIS: ${bizIdea}`.trim();
+  ytDescription = ytDescription.split('\n').filter((ln) => !/ide (bisnis|usaha)|peluang (usaha|bisnis)|rencana usaha/i.test(ln)).join('\n').trim();
   if (!/fiksi/i.test(ytDescription)) ytDescription = `${ytDescription}\n\nCerita ini fiksi untuk edukasi. Visual dibuat dengan animasi 3D & suara AI.`.trim();
   if (!/infinite it/i.test(ytDescription)) ytDescription = `${ytDescription}\n\nFollow INFINITE IT untuk cerita & edukasi teknologi setiap hari!`.trim();
   if (!/#shorts/i.test(ytDescription)) ytDescription = `${ytDescription}\n\n#Shorts #InfiniteIT #EdukasiTeknologi`.trim();
 
   const rawTags = Array.isArray(parsed.ytTags) ? parsed.ytTags : [];
-  const ytTags = fitTagsLimit([...rawTags, 'infinite it', 'ide bisnis', 'edukasi teknologi', 'shorts teknologi'], 450);
+  const ytTags = fitTagsLimit([...rawTags, 'infinite it', 'edukasi teknologi', 'shorts teknologi'], 450);
 
   return {
     topicBadge: String(parsed.topicBadge || topicPick.category).toUpperCase().slice(0, 28),
     youtubeTitle: title,
     ytDescription,
     ytTags,
-    firstComment: String(parsed.firstComment || '').trim(),
+    firstComment: String(parsed.firstComment || '').replace(BIZ_RE, 'hal ini').trim(),
     hookText: String(parsed.hookText || '').toUpperCase().slice(0, 36),
     thumbTitle: String(parsed.thumbTitle || parsed.hookText || '').toUpperCase().replace(/["\n]/g, ' ').trim().slice(0, 26),
     thumbRibbon: String(parsed.thumbRibbon || '').toUpperCase().replace(/["\n]/g, ' ').trim().slice(0, 28),
     thumbVisual: String(parsed.thumbVisual || '').replace(/["\n]/g, ' ').trim().slice(0, 220),
     place: 'modern_studio',
-    outroTitle: String(parsed.outroTitle || 'Ide Bisnis Kamu Apa? Tulis di Komentar!').slice(0, 60),
+    outroTitle: String(parsed.outroTitle || 'Menurut Kamu Gimana? Tulis di Komentar!').replace(/usaha|bisnis/gi, 'cerita').slice(0, 60),
     outroDesc: String(parsed.outroDesc || 'Follow INFINITE IT untuk cerita & edukasi teknologi.').slice(0, 140),
     scenes,
-    bizIdea,
     seriesName,
     actionSeq: `story:${scenes.length}`,
     stageSeq: [...usedSets].join('>'),
@@ -1437,7 +1537,6 @@ async function generateScriptAndStoryboard() {
         actionSeq: story.actionSeq,
         stageSeq: story.stageSeq,
         series: story.seriesName || '',
-        bizIdea: story.bizIdea || '',
       };
       return story;
     } catch (err) {
@@ -1632,7 +1731,7 @@ function stretchPcm(pcm, sampleRate, ratio) {
 const VOICE_FIT_SEC = Number(process.env.VOICE_FIT_SEC) > 0 ? Number(process.env.VOICE_FIT_SEC) : Infinity;
 const VOICE_MAX_STRETCH = Number(process.env.VOICE_MAX_STRETCH) || 1.2;
 
-async function requestTts(text, voice = TTS_VOICE) {
+async function requestTts(text, voice = TTS_VOICE, tried = []) {
   let json;
   try {
   json = await callGeminiWithFailover(
@@ -1650,8 +1749,13 @@ async function requestTts(text, voice = TTS_VOICE) {
   );
   } catch (err) {
     if (voice !== TTS_VOICE && (err.status === 400 || err.status === 404)) {
-      console.warn(`   ⚠️ Suara "${voice}" ditolak, memakai "${TTS_VOICE}".`);
-      return requestTts(text, TTS_VOICE);
+      // JANGAN pernah jatuh ke suara host/cowok: cari suara lain dengan gender yang sama.
+      const g = genderOfVoice(voice);
+      const alt = (g === 'f' ? VOICES_FEMALE : VOICES_MALE).filter((v) => v !== voice && v !== TTS_VOICE && !tried.includes(v))[0];
+      if (alt) {
+        console.warn(`   ⚠️ Suara "${voice}" ditolak, mencoba suara ${g === 'f' ? 'cewek' : 'cowok'} lain: "${alt}".`);
+        return requestTts(text, alt, [...tried, voice]);
+      }
     }
     throw err;
   }
@@ -1955,11 +2059,11 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
       };
     });
     pcmBuf = Buffer.concat(parts);
-  } else if (VOICE_MULTI && new Set(scenes.map((s) => voiceForSpeaker(s.speaker))).size > 1) {
+  } else if (VOICE_MULTI && new Set(scenes.map((s) => s.voice || voiceForSpeaker(s.speaker))).size > 1) {
     // Kelompokkan adegan berurutan yang suaranya sama -> 1 panggilan TTS per kelompok (tetap aman dari kebocoran).
     const groups = [];
     scenes.forEach((sc) => {
-      const v = voiceForSpeaker(sc.speaker);
+      const v = sc.voice || voiceForSpeaker(sc.speaker);
       const g = groups[groups.length - 1];
       if (g && g.voice === v) g.scenes.push(sc);
       else groups.push({ voice: v, scenes: [sc] });
@@ -2239,7 +2343,7 @@ async function thumbViaGemini(story, outPath) {
             const t = await res.text();
             const st = res.status;
             if (st === 400) continue; // coba konfigurasi berikutnya
-            console.warn(`   ℹ️ Model gambar ${model}: HTTP ${st} ${t.replace(/\s+/g, ' ').slice(0, 90)}`);
+            console.warn(`   ℹ️ Model gambar ${model} [${THUMB_KEY ? 'kunci khusus thumbnail' : 'kunci umum'}]: HTTP ${st} ${t.replace(/\s+/g, ' ').replace(/AIza[0-9A-Za-z_-]+/g, '***').slice(0, 170)}`);
             throw Object.assign(new Error('skip'), { skipModel: true });
           }
           const data = await res.json();
@@ -2519,7 +2623,7 @@ async function runSingleCycle(mode = 'full') {
     console.log(`   Judul  : ${story.youtubeTitle}`);
     console.log(`   Lokasi : ${story.place} | Adegan: ${story.scenes.length}`);
     console.log(`   Properti: ${story.scenes.map((s) => s.prop || '-').join(' -> ')}`);
-    if (story.bizIdea) console.log(`   Ide bisnis: ${story.bizIdea} | Seri: ${story.seriesName || '-'}`);
+    if (story.seriesName) console.log(`   Seri: ${story.seriesName}`);
 
     console.log(`🎙️ [2/4] Merekam voiceover dengan suara "${TTS_VOICE}"...`);
     const { voiceDurationSec, timedScenes, mouth } = await generateVoiceoverPuck(story.scenes, wavFullPath);
@@ -2553,6 +2657,7 @@ async function runSingleCycle(mode = 'full') {
       topic: story.topicBadge,
       topicBadge: story.topicBadge,
       hookText: story.hookText,
+      seriesName: story.seriesName || '',
       place: story.place,
       stageMode: timedScenes[0]?.stage || 'presenter_stage',
       scenes: timedScenes,
@@ -2681,6 +2786,26 @@ if (require.main === module) {
     console.error('⚠️ Unhandled rejection:', reason);
   });
   const cliArgs = process.argv.slice(2);
+  if (cliArgs.includes('--check-voices')) {
+    // Uji mandiri: peta suara semua karakter + 300 video acak (tanpa memanggil API)
+    let bad = 0;
+    console.log('Peta suara (role -> suara, gender):');
+    Object.entries(ROLE_PROFILE).forEach(([role, pf]) => console.log(`  ${role.padEnd(13)} ${(pf.voice || TTS_VOICE + ' (host)').padEnd(15)} ${pf.g === 'f' ? 'CEWEK' : 'COWOK'}  sifat: ${pf.trait}`));
+    const all = Object.keys(ROLE_PROFILE);
+    const errs0 = validateVoicePlan(Object.fromEntries(all.map((r) => [r, voiceForSpeaker(r)])));
+    if (errs0.length) { bad += errs0.length; console.log('GAGAL (peta dasar):', errs0.join('; ')); }
+    for (let t = 0; t < 300; t++) {
+      const n = 2 + Math.floor(Math.random() * 6);
+      const roles = ['host', ...Array.from({ length: n }, () => all[Math.floor(Math.random() * all.length)])];
+      const { plan } = assignVideoVoices(roles);
+      const errs = validateVoicePlan(plan);
+      if (errs.length) { bad += errs.length; console.log('GAGAL:', roles.join(','), errs.join('; ')); }
+      const femalePuck = Object.entries(plan).filter(([r, v]) => genderOfRole(r) === 'f' && (v === 'Puck' || genderOfVoice(v) !== 'f'));
+      if (femalePuck.length) { bad++; console.log('GAGAL cewek Puck/cowok:', femalePuck); }
+    }
+    console.log(bad ? `❌ ${bad} masalah` : '✅ 300 video acak: tidak ada cewek bersuara Puck/cowok, tidak ada suara kembar, gender sesuai.');
+    process.exit(bad ? 1 : 0);
+  }
   if (cliArgs.includes('--check-queue')) {
     // Dipakai GitHub Actions: kalau antrian penuh, langkah berat (apt, render) dilewati supaya run selesai ~1 menit
     queueIsFull()

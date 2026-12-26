@@ -152,8 +152,9 @@ const TTS_STYLE = (
 ).trim();
 // DEFAULT MATI: instruksi gaya yang disisipkan ke teks sering ikut DIBACA suara dan tidak bisa dideteksi lewat durasi.
 // Ekspresi suara dibawa oleh tanda baca & kata lisan di naskah. Nyalakan hanya jika ingin eksperimen: TTS_EXPRESSIVE=true
-// DIKUNCI MATI: instruksi gaya TIDAK PERNAH dikirim ke TTS (itu penyebab suara membaca prompt). Env TTS_EXPRESSIVE diabaikan.
-const TTS_EXPRESSIVE = false;
+// Ekspresif lewat TAG KURUNG SIKU di dalam teks (mis. [excitedly]) - mekanisme resmi Gemini TTS, bukan kalimat instruksi.
+// TTS_EXPRESSIVE=false = teks polos saja.
+const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'true').toLowerCase() !== 'false';
 const EMOTION_STYLE = {
   penasaran: 'curious and teasing',
   kaget: 'shocked and dramatic',
@@ -1648,13 +1649,40 @@ function fadePcmEdges(pcm, sampleRate, fadeSec = 0.015) {
   return out;
 }
 
-function buildTtsText(text, emotion) {
-  text = cleanPhoneticForTts(text);
-  if (!TTS_EXPRESSIVE) return text;
-  const emo = EMOTION_STYLE[emotion];
-  const style = TTS_STYLE.replace(/:/g, ',');
-  return `${style}${emo ? `, ${emo}` : ''}: ${text}`;
+const EMO_TAG = {
+  penasaran: 'curiously, teasing',
+  kaget: 'shocked, gasping',
+  serius: 'seriously, convincingly',
+  semangat: 'excitedly, cheerful',
+  santai: 'relaxed, friendly',
+};
+const TRAIT_TAG = {
+  panikan: 'panicked, fast',
+  kritis: 'sharply, questioning',
+  santai: 'laid-back',
+  skeptis: 'skeptically',
+  tegas: 'firmly',
+  cerewet: 'chatty, animated',
+  sabar: 'gently, calm',
+  ceria: 'cheerfully',
+  polos: 'innocently',
+  impulsif: 'impulsively, energetic',
+  licik: 'slyly',
+  serius: 'seriously',
+};
+// Tag ekspresi per adegan (emosi adegan + sifat karakter). Tag tidak diucapkan, hanya mengarahkan nada.
+function ttsTag(scene) {
+  if (!TTS_EXPRESSIVE || !scene) return '';
+  const emo = EMO_TAG[scene.emotion];
+  const tr = TRAIT_TAG[(ROLE_PROFILE[scene.speaker] || {}).trait];
+  const parts = [emo || tr || 'expressively'];
+  if (emo && tr && !emo.includes(tr.split(',')[0])) parts.push(tr.split(',')[0]);
+  return `[${parts.join(', ')}] `;
 }
+function ttsLine(scene) {
+  return ttsTag(scene) + cleanPhoneticForTts(scene.phonetic);
+}
+const stripTags = (t) => String(t || '').replace(/\[[^\]]*\]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 
 function normalizePcm(pcm, targetRms = 0.14, peakLimit = 0.92) {
   const n = Math.floor(pcm.length / 2);
@@ -1771,20 +1799,35 @@ async function requestTts(text, voice = TTS_VOICE, tried = []) {
 }
 
 async function requestTtsStyled(text, emotion, voice = TTS_VOICE) {
-  // Hanya teks polos (tanpa instruksi gaya apa pun) -> prompt tidak mungkin terbaca.
-  const plain = cleanPhoneticForTts(text);
+  // Tangga pengaman anti-bocor: (1) catatan sutradara + tag -> (2) tag saja -> (3) teks polos (pasti aman).
   const finish = (r) => ({ ...r, pcm: fadePcmEdges(trimSilencePcm(r.pcm, r.sampleRate), r.sampleRate) });
+  const plain = stripTags(text);
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
   const expected = words / Math.max(2.1, loadWps());
-  let r = finish(await requestTts(plain, voice));
-  const dur = r.pcm.length / 2 / r.sampleRate;
-  // Pengaman: kalau durasi jauh melebihi wajar (model mengoceh/menambah kata), ulang sekali dengan teks yang sama.
-  if (words >= 6 && dur > expected * 2.2 + 1.5) {
-    console.warn(`ℹ️ Durasi suara tidak wajar (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang sekali.`);
-    const r2 = finish(await requestTts(plain, voice));
-    if (r2.pcm.length < r.pcm.length) r = r2;
+  const tagged = /\[[^\]]+\]/.test(text);
+  const ladder = [];
+  if (TTS_EXPRESSIVE && tagged) {
+    ladder.push({ name: 'tag+catatan', body: `### DIRECTOR'S NOTES\nStyle: energetic, expressive content creator. Follow the bracketed tags for each line.\n\n#### TRANSCRIPT\n${text}` });
+    ladder.push({ name: 'tag', body: text });
   }
-  return r;
+  ladder.push({ name: 'polos', body: plain });
+  let best = null;
+  for (let i = 0; i < ladder.length; i++) {
+    const step = ladder[i];
+    let r;
+    try {
+      r = finish(await requestTts(step.body, voice));
+    } catch (err) {
+      if ((err.status === 400 || err.status === 404) && i < ladder.length - 1) continue;
+      throw err;
+    }
+    const dur = r.pcm.length / 2 / r.sampleRate;
+    const leaked = words >= 4 && dur > expected * 1.45 + 1.1;
+    if (!best || dur < best.dur) best = { r, dur };
+    if (!leaked) return r;
+    if (i < ladder.length - 1) console.warn(`ℹ️ Suara ${step.name} terlalu panjang (${dur.toFixed(1)}s vs ~${expected.toFixed(1)}s), kemungkinan ikut membaca instruksi → coba mode lebih aman.`);
+  }
+  return best.r; // terpendek dari semua percobaan
 }
 
 async function requestTtsWithRetry(text, tries = 2, emotion = '', voice = TTS_VOICE) {
@@ -2024,7 +2067,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     const chunks = [];
     for (let i = 0; i < scenes.length; i++) {
       console.log(`   • TTS adegan ${i + 1}/${scenes.length}...`);
-      const r = await requestTtsWithRetry(scenes[i].phonetic, 2, scenes[i].emotion, scenes[i].voice || voiceForSpeaker(scenes[i].speaker));
+      const r = await requestTtsWithRetry(ttsLine(scenes[i]), 2, scenes[i].emotion, scenes[i].voice || voiceForSpeaker(scenes[i].speaker));
       if (i === 0) sampleRate = r.sampleRate;
       chunks.push(normalizePcm(r.pcm));
       if (i < scenes.length - 1) await sleep(1000);
@@ -2076,7 +2119,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi];
       console.log(`   • TTS bagian ${gi + 1}/${groups.length} (${g.voice}, ${g.scenes.length} adegan)...`);
-      const r = await requestTtsWithRetry(g.scenes.map((s) => cleanPhoneticForTts(s.phonetic)).join('\n\n'), 2, '', g.voice);
+      const r = await requestTtsWithRetry(g.scenes.map((s) => ttsLine(s)).join('\n\n'), 2, '', g.voice);
       sampleRate = r.sampleRate;
       const pcm = normalizePcm(r.pcm);
       const gDur = pcm.length / 2 / sampleRate;
@@ -2100,7 +2143,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     pcmBuf = Buffer.concat(parts);
     rawVoiceSec = pcmBuf.length / 2 / sampleRate;
   } else {
-    const ttsScript = scenes.map((s) => cleanPhoneticForTts(s.phonetic)).join('\n\n');
+    const ttsScript = scenes.map((s) => ttsLine(s)).join('\n\n');
     const r = await requestTtsWithRetry(ttsScript, 2, '');
     pcmBuf = normalizePcm(r.pcm);
     sampleRate = r.sampleRate;

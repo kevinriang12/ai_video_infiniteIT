@@ -4481,3 +4481,77 @@ export const DynamicShortVideo = ({
     </AbsoluteFill>
   );
 };
+
+// ============================================================================
+// THUMBNAIL (cadangan otomatis bila model gambar Gemini tidak tersedia).
+// Dirender sebagai gambar diam lewat composition "Thumbnail".
+// ============================================================================
+const splitTitleLines = (t) => {
+  const w = String(t || '').trim().split(/\s+/).filter(Boolean);
+  if (w.length <= 1) return [w.join(' ')];
+  if (w.length === 2) return w;
+  let best = 0;
+  let bestDiff = 1e9;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(' ').length;
+    const b = w.slice(i).join(' ').length;
+    if (Math.abs(a - b) < bestDiff) { bestDiff = Math.abs(a - b); best = i; }
+  }
+  return [w.slice(0, best).join(' '), w.slice(best).join(' ')];
+};
+
+export const ThumbnailCover = ({ title = '', ribbon = '', badge = '', brand = 'INFINITE IT', scene = null, seed = 7, refMode = false }) => {
+  const base = scene || {};
+  const cast0 = Array.isArray(base.cast) && base.cast.length ? base.cast.slice(0, 2) : [{ role: 'host', slot: 'C' }];
+  const cast = cast0.map((c, i) => ({
+    ...c,
+    slot: cast0.length === 1 ? 'C' : i === 0 ? 'CL' : 'CR',
+    pose: refMode ? 'stand_explain' : i === 0 ? 'shocked_alert' : c.pose && c.pose !== 'present' ? c.pose : 'think',
+    emotion: refMode ? 'senang' : i === 0 ? 'kaget' : c.emotion || 'bingung',
+    emote: refMode ? null : i === 0 ? 'alert' : c.emote || null,
+  }));
+  const step = {
+    ...base,
+    cast: refMode ? [{ role: 'host', slot: 'C', pose: 'stand_explain', emotion: 'senang' }] : cast,
+    set: refMode ? 'studio' : base.set || 'ruang_tamu',
+    waktu: 'siang',
+    start: 0, end: 6, shot: 'standard', speaker: null, ui: null, subtitle: '', highlight: '',
+  };
+  const lines = splitTitleLines(String(title).toUpperCase());
+  const maxLen = Math.max(4, ...lines.map((l) => l.length));
+  const fs = Math.max(90, Math.min(150, Math.floor(960 / (maxLen * 0.8))));
+  const stroke = { color: '#fde047', WebkitTextStroke: '16px #7f1d1d', paintOrder: 'stroke fill', textShadow: '0 10px 0 #450a0a, 0 22px 40px rgba(0,0,0,.55)', whiteSpace: 'nowrap' };
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#0f172a', fontFamily: 'Impact, "Arial Black", "DejaVu Sans", sans-serif' }}>
+      <AbsoluteFill style={{ transform: refMode ? 'none' : 'translateY(150px)' }}>
+        <StoryScene3D sec={2.4} voiceEndSec={30} mouthOpen={[]} mouthWide={[]} mouthEmph={[]} isOutro={false}
+          activeStep={step} prevStep={null} sceneProgress={0.5} seed={seed} />
+      </AbsoluteFill>
+      {!refMode && (
+        <>
+          <AbsoluteFill style={{ background: 'linear-gradient(180deg, #0f172a 0%, rgba(15,23,42,.88) 8%, rgba(15,23,42,.35) 24%, rgba(2,6,23,0) 36%, rgba(2,6,23,0) 70%, rgba(2,6,23,.6) 100%)' }} />
+          <div style={{ position: 'absolute', top: 70, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+            <div style={{ background: '#0b1220', border: '5px solid #38bdf8', color: '#fff', fontWeight: 900, fontSize: 52, padding: '8px 44px', borderRadius: 999, letterSpacing: 3, boxShadow: '0 8px 30px rgba(56,189,248,.45)' }}>
+              {brand.replace(/\s+IT$/i, '')} <span style={{ color: '#38bdf8' }}>IT</span>
+            </div>
+            {badge ? (
+              <div style={{ background: '#dc2626', color: '#fff', fontWeight: 900, fontSize: 34, padding: '6px 30px', borderRadius: 999, border: '3px solid #fecaca' }}>{String(badge).toUpperCase()}</div>
+            ) : null}
+          </div>
+          <div style={{ position: 'absolute', top: 280, left: 20, right: 20, textAlign: 'center', transform: 'rotate(-2deg)' }}>
+            {lines.map((l, i) => (
+              <div key={i} style={{ fontSize: fs, lineHeight: 1.02, fontWeight: 900, ...stroke }}>{l}</div>
+            ))}
+          </div>
+          {ribbon ? (
+            <div style={{ position: 'absolute', left: 40, right: 40, bottom: 90, transform: 'rotate(-3deg)', background: 'linear-gradient(180deg,#ef4444,#b91c1c)', border: '8px solid #fff', borderRadius: 30, padding: '24px 30px', textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.6)' }}>
+              <div style={{ color: '#fff', fontWeight: 900, fontSize: Math.min(105, Math.floor(880 / (Math.max(...splitTitleLines(ribbon).map((l) => l.length), 6) * 0.78))), lineHeight: 1.02, fontStyle: 'italic', whiteSpace: 'nowrap', textShadow: '0 6px 0 #7f1d1d' }}>
+                {splitTitleLines(String(ribbon).toUpperCase()).map((l, i) => <div key={i} style={i === 1 ? { color: '#fde047' } : null}>{l}</div>)}
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </AbsoluteFill>
+  );
+};

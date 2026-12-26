@@ -860,5 +860,18 @@
     "stageSeq": "ruang_tamu>studio>kantor",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-26T17:44:35.175Z"
+  },
+  {
+    "title": "Jangan Kasih 6 Angka Ini Walau Mengaku Petugas Bank! 🚨📱 #Shorts #KeamananHP",
+    "topic": "kenapa kode OTP tidak boleh dibagikan walau yang minta mengaku dari bank",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "serangan",
+    "hookId": "mitos",
+    "hook": "Budi panik saat telepon berdering, orang itu mengaku petugas bank dan minta enam angka rahasia!",
+    "actionSeq": "story:8",
+    "stageSeq": "toko_online>studio",
+    "series": "Waspada Siber Budi",
+    "createdAt": "2026-12-26T18:30:32.413Z"
   }
 ]

@@ -886,5 +886,18 @@
     "stageSeq": "kafe>studio",
     "series": "Rahasia Data Raka",
     "createdAt": "2026-12-26T22:27:19.407Z"
+  },
+  {
+    "title": "Asal Usul Kata Bug Komputer Ternyata Serangga Beneran?! 🐛💻 #Shorts #InfiniteIT",
+    "topic": "kasus bug nyata pertama yang tercatat: seekor ngengat tersangkut di komputer Mark II tahun 1947",
+    "category": "FAKTA UNIK IT",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "kontras",
+    "hook": "Dimas kaget banget pas nemu bangkai ngengat mati di dalam mesin komputer Raka yang mendadak mati!",
+    "actionSeq": "story:8",
+    "stageSeq": "kantor>studio>rumah_luar",
+    "series": "Fakta Unik IT Raka",
+    "createdAt": "2026-12-26T23:58:33.573Z"
   }
 ]

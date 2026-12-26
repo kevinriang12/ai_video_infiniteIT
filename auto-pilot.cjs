@@ -152,7 +152,8 @@ const TTS_STYLE = (
 ).trim();
 // DEFAULT MATI: instruksi gaya yang disisipkan ke teks sering ikut DIBACA suara dan tidak bisa dideteksi lewat durasi.
 // Ekspresi suara dibawa oleh tanda baca & kata lisan di naskah. Nyalakan hanya jika ingin eksperimen: TTS_EXPRESSIVE=true
-const TTS_EXPRESSIVE = String(process.env.TTS_EXPRESSIVE || 'false').toLowerCase() === 'true';
+// DIKUNCI MATI: instruksi gaya TIDAK PERNAH dikirim ke TTS (itu penyebab suara membaca prompt). Env TTS_EXPRESSIVE diabaikan.
+const TTS_EXPRESSIVE = false;
 const EMOTION_STYLE = {
   penasaran: 'curious and teasing',
   kaget: 'shocked and dramatic',
@@ -1609,7 +1610,9 @@ function cleanPhoneticForTts(raw) {
     .replace(/\*+([^*]+)\*+/g, '$1')
     .replace(/[_`#~]+/g, ' ')
     .replace(/[\p{Extended_Pictographic}]/gu, '')
-    .replace(/^\s*(narator|host|voiceover|vo|kak\s+infi|bu\s+[a-z]+|pak\s+[a-z]+|speaker\s*\d*)\s*:\s*/i, '')
+    .replace(/^\s*(narator|host|voiceover|vo|kak\s+infi|bu\s+[a-z]+|pak\s+[a-z]+|speaker\s*\d*)\s*:\s*/gim, '')
+    .replace(/^\s*[\p{L}][\p{L}\s.]{0,24}:\s+(?=\S)/gmu, '')
+    .replace(/\b(say|read|speak|voice|narrate)\s+(this\s+)?(in|with|as)\b[^:\n]{0,60}:\s*/gi, '')
     .replace(/^["'“”]+|["'“”]+$/g, '')
     .replace(/[ \t]+([,.;!?])/g, '$1')
     .replace(/([!?]){3,}/g, '?!')
@@ -1768,23 +1771,20 @@ async function requestTts(text, voice = TTS_VOICE, tried = []) {
 }
 
 async function requestTtsStyled(text, emotion, voice = TTS_VOICE) {
+  // Hanya teks polos (tanpa instruksi gaya apa pun) -> prompt tidak mungkin terbaca.
   const plain = cleanPhoneticForTts(text);
   const finish = (r) => ({ ...r, pcm: fadePcmEdges(trimSilencePcm(r.pcm, r.sampleRate), r.sampleRate) });
-  if (!TTS_EXPRESSIVE) return finish(await requestTts(plain, voice));
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
-  try {
-    const r = finish(await requestTts(buildTtsText(plain, emotion), voice));
-    const dur = r.pcm.length / 2 / r.sampleRate;
-    const expected = words / Math.max(2.1, loadWps());
-    if (dur > expected * 1.28 + 0.9 || dur / words > 0.62) {
-      console.warn(`ℹ️ Instruksi gaya suara kemungkinan ikut terbaca (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang dengan teks polos.`);
-      return finish(await requestTts(plain, voice));
-    }
-    return r;
-  } catch (err) {
-    if (err.status === 400 || err.status === 404) return finish(await requestTts(plain, voice));
-    throw err;
+  const expected = words / Math.max(2.1, loadWps());
+  let r = finish(await requestTts(plain, voice));
+  const dur = r.pcm.length / 2 / r.sampleRate;
+  // Pengaman: kalau durasi jauh melebihi wajar (model mengoceh/menambah kata), ulang sekali dengan teks yang sama.
+  if (words >= 6 && dur > expected * 2.2 + 1.5) {
+    console.warn(`ℹ️ Durasi suara tidak wajar (${dur.toFixed(1)}s, wajarnya ~${expected.toFixed(1)}s), mengulang sekali.`);
+    const r2 = finish(await requestTts(plain, voice));
+    if (r2.pcm.length < r.pcm.length) r = r2;
   }
+  return r;
 }
 
 async function requestTtsWithRetry(text, tries = 2, emotion = '', voice = TTS_VOICE) {

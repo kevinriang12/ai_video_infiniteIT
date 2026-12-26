@@ -2239,7 +2239,7 @@ async function thumbViaGemini(story, outPath) {
             const t = await res.text();
             const st = res.status;
             if (st === 400) continue; // coba konfigurasi berikutnya
-            console.warn(`   ℹ️ Model gambar ${model}: HTTP ${st} ${t.replace(/\s+/g, ' ').slice(0, 90)}`);
+            console.warn(`   ℹ️ Model gambar ${model} [${THUMB_KEY ? 'kunci khusus thumbnail' : 'kunci umum'}]: HTTP ${st} ${t.replace(/\s+/g, ' ').replace(/AIza[0-9A-Za-z_-]+/g, '***').slice(0, 170)}`);
             throw Object.assign(new Error('skip'), { skipModel: true });
           }
           const data = await res.json();

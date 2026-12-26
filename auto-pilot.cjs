@@ -2160,13 +2160,44 @@ function renderRemotionVideo(propsFullPath, outputMp4Path) {
     const child = spawn('npx', args, {
       cwd: __dirname,
       shell: isWin,
-      stdio: 'inherit',
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+
+    // Log diringkas: progres hanya tiap 10%, baris bising (unduh, bundling, THREE.Clock) disaring.
+    let lastPct = -1;
+    let tail = [];
+    let lastBundle = -1;
+    const onLine = (line) => {
+      const t = line.trim();
+      if (!t) return;
+      const m = t.match(/Rendered\s+(\d+)\/(\d+)(?:,\s*time remaining:\s*(.+))?/);
+      if (m) {
+        const pct = Math.floor((Number(m[1]) / Number(m[2])) * 100);
+        if (pct >= lastPct + 10 || (pct === 100 && lastPct < 100)) {
+          lastPct = pct;
+          console.log(`   🎞️ Render ${pct}%${m[3] ? ` (sisa ~${m[3]})` : ''}`);
+        }
+        return;
+      }
+      const b = t.match(/Bundling\s+(\d+)%/);
+      if (b) {
+        const v = Math.floor(Number(b[1]) / 50) * 50;
+        if (v > lastBundle) { lastBundle = v; console.log(`   📦 Bundling ${b[1]}%`); }
+        return;
+      }
+      if (/Getting Headless Shell|Downloading|THREE\.Clock|Cached bundle|Getting composition/.test(t)) return;
+      tail.push(t);
+      if (tail.length > 30) tail.shift();
+      console.log(`   ${t}`);
+    };
+    const feed = (chunk) => String(chunk).split(/\r|\n/).forEach(onLine);
+    child.stdout.on('data', feed);
+    child.stderr.on('data', feed);
 
     child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0) resolve();
-      else reject(new Error(`Remotion render keluar dengan kode ${code}`));
+      else reject(new Error(`Remotion render keluar dengan kode ${code}\n${tail.slice(-8).join('\n')}`));
     });
   });
 }

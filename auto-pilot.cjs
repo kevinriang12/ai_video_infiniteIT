@@ -1799,7 +1799,7 @@ async function requestTts(text, voice = TTS_VOICE, tried = []) {
 }
 
 async function requestTtsStyled(text, emotion, voice = TTS_VOICE) {
-  // Tangga pengaman anti-bocor: (1) catatan sutradara + tag -> (2) tag saja -> (3) teks polos (pasti aman).
+  // Tangga pengaman anti-bocor: (1) tag saja -> (2) teks polos (pasti aman). Catatan sutradara DIHAPUS: terbukti dibaca (durasi 2x).
   const finish = (r) => ({ ...r, pcm: fadePcmEdges(trimSilencePcm(r.pcm, r.sampleRate), r.sampleRate) });
   const plain = stripTags(text);
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
@@ -1807,7 +1807,6 @@ async function requestTtsStyled(text, emotion, voice = TTS_VOICE) {
   const tagged = /\[[^\]]+\]/.test(text);
   const ladder = [];
   if (TTS_EXPRESSIVE && tagged) {
-    ladder.push({ name: 'tag+catatan', body: `### DIRECTOR'S NOTES\nStyle: energetic, expressive content creator. Follow the bracketed tags for each line.\n\n#### TRANSCRIPT\n${text}` });
     ladder.push({ name: 'tag', body: text });
   }
   ladder.push({ name: 'polos', body: plain });

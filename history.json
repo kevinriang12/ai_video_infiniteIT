@@ -912,5 +912,18 @@
     "stageSeq": "kamar>studio",
     "series": "Kisah Tekno Raka",
     "createdAt": "2026-12-27T00:22:30.365Z"
+  },
+  {
+    "title": "Cara Cek Link Phishing Cuma 3 Detik! Jangan Asal Klik Link Paket Palsu 🚨📱 #EdukasiDigital #Shorts",
+    "topic": "cara mengenali link phishing dalam tiga detik",
+    "category": "PENIPUAN DIGITAL",
+    "place": "modern_studio",
+    "arcId": "sebelum",
+    "hookId": "peringatan",
+    "hook": "Aduh, Raka panik banget pas baca pesan kurir yang bilang paketnya nyangkut dan harus klik link ini!",
+    "actionSeq": "story:8",
+    "stageSeq": "kamar>studio",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-27T06:22:37.799Z"
   }
 ]

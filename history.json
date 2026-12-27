@@ -951,5 +951,18 @@
     "stageSeq": "toko_online>studio",
     "series": "Solusi Digital Dewi",
     "createdAt": "2026-12-27T13:51:27.157Z"
+  },
+  {
+    "title": "Bahaya Wi-Fi Kafe Gratisan! Data Kamu Bisa Diintip?! 🚨📶 #Shorts #InfiniteIT",
+    "topic": "apa saja yang bisa dilihat orang lain saat kamu memakai Wi-Fi gratis di kafe",
+    "category": "WI-FI & JARINGAN",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "mitos",
+    "hook": "Raka kaget setengah mati pas orang asing tiba-tiba sebut nama website yang baru saja dia buka!",
+    "actionSeq": "story:8",
+    "stageSeq": "kafe>studio",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-27T23:03:37.258Z"
   }
 ]

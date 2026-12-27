@@ -925,5 +925,18 @@
     "stageSeq": "kamar>studio",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-27T06:22:37.799Z"
+  },
+  {
+    "title": "Ke Mana Sinyal Pergi Saat Buka Google? 🌐⚡ #RahasiaInternet #Shorts",
+    "topic": "apa yang terjadi dalam sedetik setelah kamu mengetik google.com",
+    "category": "RAHASIA INTERNET",
+    "place": "modern_studio",
+    "arcId": "detektif",
+    "hookId": "tanya",
+    "hook": "Aku melongo kaget, begitu tombol enter baru saja ditekan, halaman Google langsung muncul seketika!",
+    "actionSeq": "story:8",
+    "stageSeq": "kelas>studio>taman",
+    "series": "Kisah Tekno Rara",
+    "createdAt": "2026-12-27T12:57:41.859Z"
   }
 ]

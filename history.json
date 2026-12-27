@@ -938,5 +938,18 @@
     "stageSeq": "kelas>studio>taman",
     "series": "Kisah Tekno Rara",
     "createdAt": "2026-12-27T12:57:41.859Z"
+  },
+  {
+    "title": "Buku Sandi Basah Kuyup, Ratusan Akun Lenyap?! 🔐⚡ #KeamananSiber #InfiniteIT #Shorts",
+    "topic": "cara kerja password manager: satu kunci untuk semua",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "cerita",
+    "hook": "Buku catatan toko online-ku basah kuyup tersiram kopi panas, semua password akun penting luntur seketika!",
+    "actionSeq": "story:7",
+    "stageSeq": "toko_online>studio",
+    "series": "Solusi Digital Dewi",
+    "createdAt": "2026-12-27T13:51:27.157Z"
   }
 ]

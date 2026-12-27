@@ -899,5 +899,18 @@
     "stageSeq": "kantor>studio>rumah_luar",
     "series": "Fakta Unik IT Raka",
     "createdAt": "2026-12-26T23:58:33.573Z"
+  },
+  {
+    "title": "Chatbot AI Kok Bisa Jawab Pintar Banget? #AI #Shorts",
+    "topic": "cara kerja chatbot AI: sebenarnya menebak kata berikutnya",
+    "category": "DUNIA AI",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "salah",
+    "hook": "Waduh, giliran aku tanya serius ke AI, eh dia malah jawab nyeleneh dan ngawur banget!",
+    "actionSeq": "story:6",
+    "stageSeq": "kamar>studio",
+    "series": "Kisah Tekno Raka",
+    "createdAt": "2026-12-27T00:22:30.365Z"
   }
 ]

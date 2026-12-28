@@ -1649,40 +1649,79 @@ function fadePcmEdges(pcm, sampleRate, fadeSec = 0.015) {
   return out;
 }
 
-const EMO_TAG = {
-  penasaran: 'curiously, teasing',
-  kaget: 'shocked, gasping',
-  serius: 'seriously, convincingly',
-  semangat: 'excitedly, cheerful',
-  santai: 'relaxed, friendly',
+// Gaya suara dikirim di KOLOM TERPISAH (speech_metadata.style, Interactions API) - bukan di dalam teks yang dibaca,
+// jadi tidak mungkin ikut terucap. Teks yang dikirim murni naskah.
+const EMO_STYLE = {
+  penasaran: 'curious and teasing',
+  kaget: 'shocked and dramatic',
+  serius: 'serious and convincing',
+  semangat: 'excited and cheerful',
+  santai: 'relaxed and friendly',
 };
-const TRAIT_TAG = {
-  panikan: 'panicked, fast',
-  kritis: 'sharply, questioning',
-  santai: 'laid-back',
-  skeptis: 'skeptically',
-  tegas: 'firmly',
-  cerewet: 'chatty, animated',
-  sabar: 'gently, calm',
-  ceria: 'cheerfully',
-  polos: 'innocently',
-  impulsif: 'impulsively, energetic',
-  licik: 'slyly',
-  serius: 'seriously',
+const TRAIT_STYLE = {
+  panikan: 'panicked and fast', kritis: 'sharp and questioning', santai: 'laid-back', skeptis: 'skeptical',
+  tegas: 'firm and confident', cerewet: 'chatty and animated', sabar: 'gentle and calm', ceria: 'cheerful',
+  polos: 'innocent and sweet', impulsif: 'impulsive and energetic', licik: 'sly', serius: 'serious',
 };
-// Tag ekspresi per adegan (emosi adegan + sifat karakter). Tag tidak diucapkan, hanya mengarahkan nada.
-function ttsTag(scene) {
-  if (!TTS_EXPRESSIVE || !scene) return '';
-  const emo = EMO_TAG[scene.emotion];
-  const tr = TRAIT_TAG[(ROLE_PROFILE[scene.speaker] || {}).trait];
-  const parts = [emo || tr || 'expressively'];
-  if (emo && tr && !emo.includes(tr.split(',')[0])) parts.push(tr.split(',')[0]);
-  return `[${parts.join(', ')}] `;
+function ttsStyleFor(scene) {
+  const emo = EMO_STYLE[scene && scene.emotion];
+  const tr = TRAIT_STYLE[((scene && ROLE_PROFILE[scene.speaker]) || {}).trait];
+  return [emo, tr].filter(Boolean).join(', ') || 'energetic, expressive content creator';
 }
-function ttsLine(scene) {
-  return ttsTag(scene) + cleanPhoneticForTts(scene.phonetic);
+function ttsSeg(scene) {
+  return { text: cleanPhoneticForTts(scene.phonetic), style: ttsStyleFor(scene) };
 }
+const ttsLine = (scene) => cleanPhoneticForTts(scene.phonetic);
 const stripTags = (t) => String(t || '').replace(/\[[^\]]*\]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+
+// Panggilan TTS lewat Interactions API: gaya di annotations (terpisah dari teks).
+let styleApiBroken = false;
+async function requestTtsInteractions(segments, voice) {
+  if (GEMINI_KEYS.length === 0) throw new Error('GEMINI_API_KEYS belum diisi di file .env!');
+  const models = TTS_MODELS.filter((m) => /3\.(8|1)/.test(m));
+  let lastErr = null;
+  for (const model of models) {
+    for (let k = 0; k < GEMINI_KEYS.length; k++) {
+      const key = GEMINI_KEYS[(keyCursor + k) % GEMINI_KEYS.length];
+      try {
+        const body = {
+          model,
+          input: [{
+            type: 'user_input',
+            content: segments.map((sg) => ({
+              type: 'text',
+              text: sg.text,
+              annotations: [{ type: 'speech_metadata', style: sg.style }],
+            })),
+          }],
+          response_format: { type: 'audio' },
+          generation_config: { speech_config: [{ voice }] },
+        };
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          signal: AbortSignal.timeout(120000),
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const e = new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+          e.status = res.status;
+          throw e;
+        }
+        const j = await res.json();
+        let audio = null;
+        for (const st of j.steps || []) for (const c of st.content || []) if (c && c.data && /audio/i.test(String(c.type || c.mime_type || 'audio'))) audio = c;
+        if (!audio) throw Object.assign(new Error('Audio kosong dari Interactions API.'), { status: 400 });
+        return decodeInlineAudio({ data: audio.data, mimeType: audio.mime_type || audio.mimeType || 'audio/wav' });
+      } catch (err) {
+        lastErr = err;
+        if (err.status === 400 || err.status === 404) throw err; // format/model tidak didukung -> jangan putar kunci
+        // 429/503/timeout: coba kunci/model berikutnya
+      }
+    }
+  }
+  throw lastErr || new Error('TTS Interactions gagal.');
+}
 
 function normalizePcm(pcm, targetRms = 0.14, peakLimit = 0.92) {
   const n = Math.floor(pcm.length / 2);
@@ -1798,43 +1837,46 @@ async function requestTts(text, voice = TTS_VOICE, tried = []) {
   return decodeInlineAudio(inlineData);
 }
 
-async function requestTtsStyled(text, emotion, voice = TTS_VOICE) {
-  // Tangga pengaman anti-bocor: (1) catatan sutradara + tag -> (2) tag saja -> (3) teks polos (pasti aman).
+async function requestTtsStyled(text, emotion, voice = TTS_VOICE, segments = null) {
+  // Tangga anti-bocor: (1) gaya di kolom terpisah -> (2) teks polos (generateContent, pasti aman).
   const finish = (r) => ({ ...r, pcm: fadePcmEdges(trimSilencePcm(r.pcm, r.sampleRate), r.sampleRate) });
-  const plain = stripTags(text);
+  const segs = segments && segments.length ? segments : [{ text: stripTags(text), style: 'energetic, expressive content creator' }];
+  const plain = segs.map((x) => x.text).join('\n\n');
   const words = plain.split(/\s+/).filter(Boolean).length || 1;
   const expected = words / Math.max(2.1, loadWps());
-  const tagged = /\[[^\]]+\]/.test(text);
   const ladder = [];
-  if (TTS_EXPRESSIVE && tagged) {
-    ladder.push({ name: 'tag+catatan', body: `### DIRECTOR'S NOTES\nStyle: energetic, expressive content creator. Follow the bracketed tags for each line.\n\n#### TRANSCRIPT\n${text}` });
-    ladder.push({ name: 'tag', body: text });
-  }
-  ladder.push({ name: 'polos', body: plain });
+  if (TTS_EXPRESSIVE && !styleApiBroken) ladder.push({ name: 'gaya terpisah', run: () => requestTtsInteractions(segs, voice) });
+  ladder.push({ name: 'polos', run: () => requestTts(plain, voice) });
   let best = null;
   for (let i = 0; i < ladder.length; i++) {
     const step = ladder[i];
     let r;
     try {
-      r = finish(await requestTts(step.body, voice));
+      r = finish(await step.run());
     } catch (err) {
-      if ((err.status === 400 || err.status === 404) && i < ladder.length - 1) continue;
+      if (i < ladder.length - 1 && err.status !== 429) {
+        if (err.status === 400 || err.status === 404) {
+          styleApiBroken = true;
+          console.warn(`ℹ️ Mode gaya terpisah ditolak API (${String(err.message).slice(0, 160)}). Beralih ke teks polos untuk sisa video.`);
+        }
+        continue;
+      }
       throw err;
     }
     const dur = r.pcm.length / 2 / r.sampleRate;
     const leaked = words >= 4 && dur > expected * 1.45 + 1.1;
     if (!best || dur < best.dur) best = { r, dur };
     if (!leaked) return r;
-    if (i < ladder.length - 1) console.warn(`ℹ️ Suara ${step.name} terlalu panjang (${dur.toFixed(1)}s vs ~${expected.toFixed(1)}s), kemungkinan ikut membaca instruksi → coba mode lebih aman.`);
+    if (i < ladder.length - 1) console.warn(`ℹ️ Suara ${step.name} terlalu panjang (${dur.toFixed(1)}s vs ~${expected.toFixed(1)}s) → ulang dengan teks polos.`);
   }
-  return best.r; // terpendek dari semua percobaan
+  return best.r;
 }
 
-async function requestTtsWithRetry(text, tries = 2, emotion = '', voice = TTS_VOICE) {
+async function requestTtsWithRetry(text, tries = 2, emotion = '', voice = TTS_VOICE, segments = null) {
   let lastErr = null;
   for (let i = 0; i < tries; i++) {
     try {
-      return await requestTtsStyled(text, emotion, voice);
+      return await requestTtsStyled(text, emotion, voice, segments);
     } catch (err) {
       lastErr = err;
       await sleep(4000);
@@ -2067,7 +2109,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     const chunks = [];
     for (let i = 0; i < scenes.length; i++) {
       console.log(`   • TTS adegan ${i + 1}/${scenes.length}...`);
-      const r = await requestTtsWithRetry(ttsLine(scenes[i]), 2, scenes[i].emotion, scenes[i].voice || voiceForSpeaker(scenes[i].speaker));
+      const r = await requestTtsWithRetry(ttsLine(scenes[i]), 2, scenes[i].emotion, scenes[i].voice || voiceForSpeaker(scenes[i].speaker), [ttsSeg(scenes[i])]);
       if (i === 0) sampleRate = r.sampleRate;
       chunks.push(normalizePcm(r.pcm));
       if (i < scenes.length - 1) await sleep(1000);
@@ -2119,7 +2161,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi];
       console.log(`   • TTS bagian ${gi + 1}/${groups.length} (${g.voice}, ${g.scenes.length} adegan)...`);
-      const r = await requestTtsWithRetry(g.scenes.map((s) => ttsLine(s)).join('\n\n'), 2, '', g.voice);
+      const r = await requestTtsWithRetry(g.scenes.map((s) => ttsLine(s)).join('\n\n'), 2, '', g.voice, g.scenes.map(ttsSeg));
       sampleRate = r.sampleRate;
       const pcm = normalizePcm(r.pcm);
       const gDur = pcm.length / 2 / sampleRate;
@@ -2144,7 +2186,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     rawVoiceSec = pcmBuf.length / 2 / sampleRate;
   } else {
     const ttsScript = scenes.map((s) => ttsLine(s)).join('\n\n');
-    const r = await requestTtsWithRetry(ttsScript, 2, '');
+    const r = await requestTtsWithRetry(ttsScript, 2, '', TTS_VOICE, scenes.map(ttsSeg));
     pcmBuf = normalizePcm(r.pcm);
     sampleRate = r.sampleRate;
     {

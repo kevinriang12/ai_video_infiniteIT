@@ -1319,16 +1319,20 @@ ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
 }`;
 }
 
-function sanitizeCinematic(parsed, topicPick, recentSets = []) {
+function sanitizeCinematic(parsed, topicPick, recentSets = [], opts = {}) {
+  const LONG = !!opts.long;
   if (!parsed || !Array.isArray(parsed.scenes)) throw new Error('Format scenes cerita tidak valid.');
   const base = parsed.scenes
     .map((s) => (s && typeof s.phonetic === 'string' ? { ...s, phonetic: cleanPhoneticForTts(s.phonetic) } : null))
     .filter((s) => s && s.phonetic.length > 0)
-    .slice(0, 10);
-  if (base.length < 5) throw new Error(`Adegan cerita terlalu sedikit (${base.length}, minimal 5).`);
+    .slice(0, LONG ? 110 : 10);
+  const minScenes = LONG ? 30 : 5;
+  if (base.length < minScenes) throw new Error(`Adegan cerita terlalu sedikit (${base.length}, minimal ${minScenes}).`);
   const totalWords = base.reduce((a, s) => a + s.phonetic.trim().split(/\s+/).filter(Boolean).length, 0);
-  if (totalWords > STORY_WORDS_MAX + 22) throw new Error(`Naskah cerita terlalu panjang (${totalWords} kata).`);
-  if (totalWords < Math.round(STORY_WORDS_MIN * 0.75)) throw new Error(`Naskah cerita terlalu pendek (${totalWords} kata).`);
+  const wMax = LONG ? opts.wordsMax : STORY_WORDS_MAX + 22;
+  const wMin = LONG ? opts.wordsMin : Math.round(STORY_WORDS_MIN * 0.75);
+  if (totalWords > wMax) throw new Error(`Naskah cerita terlalu panjang (${totalWords} kata).`);
+  if (totalWords < wMin) throw new Error(`Naskah cerita terlalu pendek (${totalWords} kata).`);
 
   let prevSet = 'studio';
   const prevSets = [];
@@ -1427,6 +1431,7 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
       highlight,
       emotion: VOICE_MOODS.includes(String(s.emosi || '').toLowerCase().trim()) ? String(s.emosi).toLowerCase().trim() : '',
       ui,
+      chap: Number.isInteger(s.chap) ? s.chap : undefined,
     };
   });
   // ---- Penjaga variasi: pastikan ada lokasi kedua, tokoh pendukung, dan close-up tidak berlebihan ----
@@ -1456,7 +1461,8 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
     console.log(`   ℹ️ Variasi tokoh: menambah "${extra}" sebagai tokoh pendukung.`);
   }
   let closeUps = 0;
-  scenes.forEach((x) => { if (x.shot === 'close_up' && ++closeUps > 2) x.shot = 'standard'; });
+  const closeUpMax = LONG ? Math.max(2, Math.round(scenes.length / 6)) : 2;
+  scenes.forEach((x) => { if (x.shot === 'close_up' && ++closeUps > closeUpMax) x.shot = 'standard'; });
   if (usedSets.size < 2) console.warn('   ⚠️ Cerita hanya memakai 1 lokasi.');
 
   // ---- Hapus penyebutan usaha/bisnis eksplisit di adegan penutup ----
@@ -1479,8 +1485,9 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
   if (voiceFixes.length) console.log(`   ℹ️ Suara dikoreksi: ${voiceFixes.join(' | ')}`);
   scenes.forEach((x) => { x.voice = VOICE_MULTI ? (voicePlan[x.speaker] || TTS_VOICE) : TTS_VOICE; });
 
-  let title = String(parsed.youtubeTitle || `${topicPick.topic} #Shorts`).trim();
-  if (!/#shorts/i.test(title) && title.length <= 92) title = `${title} #Shorts`;
+  let title = String(parsed.youtubeTitle || `${topicPick.topic}${LONG ? '' : ' #Shorts'}`).trim();
+  if (!LONG && !/#shorts/i.test(title) && title.length <= 92) title = `${title} #Shorts`;
+  if (LONG) title = title.replace(/#shorts\b/gi, '').replace(/\s+/g, ' ').trim();
   title = title.slice(0, 100);
 
   const seriesName = String(parsed.seriesName || '').trim().slice(0, 60);
@@ -1488,10 +1495,11 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
   ytDescription = ytDescription.split('\n').filter((ln) => !/ide (bisnis|usaha)|peluang (usaha|bisnis)|rencana usaha/i.test(ln)).join('\n').trim();
   if (!/fiksi/i.test(ytDescription)) ytDescription = `${ytDescription}\n\nCerita ini fiksi untuk edukasi. Visual dibuat dengan animasi 3D & suara AI.`.trim();
   if (!/infinite it/i.test(ytDescription)) ytDescription = `${ytDescription}\n\nFollow INFINITE IT untuk cerita & edukasi teknologi setiap hari!`.trim();
-  if (!/#shorts/i.test(ytDescription)) ytDescription = `${ytDescription}\n\n#Shorts #InfiniteIT #EdukasiTeknologi`.trim();
+  if (!LONG && !/#shorts/i.test(ytDescription)) ytDescription = `${ytDescription}\n\n#Shorts #InfiniteIT #EdukasiTeknologi`.trim();
+  if (LONG) ytDescription = ytDescription.replace(/#shorts\b/gi, '').trim();
 
   const rawTags = Array.isArray(parsed.ytTags) ? parsed.ytTags : [];
-  const ytTags = fitTagsLimit([...rawTags, 'infinite it', 'edukasi teknologi', 'shorts teknologi'], 450);
+  const ytTags = fitTagsLimit([...rawTags, 'infinite it', 'edukasi teknologi', LONG ? 'video teknologi' : 'shorts teknologi'], 450);
 
   return {
     topicBadge: String(parsed.topicBadge || topicPick.category).toUpperCase().slice(0, 28),
@@ -1919,6 +1927,7 @@ async function requestTtsStyled(text, emotion, voice = TTS_VOICE, segments = nul
   return best.r;
 }
 
+let TTS_TRIES = 2; // video panjang menaikkan ini (banyak panggilan TTS)
 async function requestTtsWithRetry(text, tries = 2, emotion = '', voice = TTS_VOICE, segments = null) {
   let lastErr = null;
   for (let i = 0; i < tries; i++) {
@@ -2146,7 +2155,7 @@ function computeMouthData(pcm, sampleRate, fps = 30) {
   return { open: q(open), wide: q(wide), emph: q(emph), pitchMedianHz: Math.round(pitchMed) };
 }
 
-async function generateVoiceoverPuck(scenes, outputWavPath) {
+async function generateVoiceoverPuck(scenes, outputWavPath, voOpts = {}) {
   let rawVoiceSec = 0;
   let pcmBuf;
   let sampleRate = 24000;
@@ -2208,7 +2217,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi];
       console.log(`   • TTS bagian ${gi + 1}/${groups.length} (${g.voice}, ${g.scenes.length} adegan)...`);
-      const r = await requestTtsWithRetry(g.scenes.map((s) => ttsLine(s)).join('\n\n'), 2, '', g.voice, g.scenes.map(ttsSeg));
+      const r = await requestTtsWithRetry(g.scenes.map((s) => ttsLine(s)).join('\n\n'), TTS_TRIES, '', g.voice, g.scenes.map(ttsSeg));
       sampleRate = r.sampleRate;
       const pcm = normalizePcm(r.pcm);
       const gDur = pcm.length / 2 / sampleRate;
@@ -2261,7 +2270,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
   fs.writeFileSync(outputWavPath, createWavFromPcm(pcmBuf, sampleRate, 1, 16));
   let mouth = { open: [], wide: [], emph: [], pitchMedianHz: 0 };
   try {
-    mouth = computeMouthData(pcmBuf, sampleRate, 30);
+    mouth = computeMouthData(pcmBuf, sampleRate, voOpts.fps || 30);
   } catch (err) {
     console.warn('⚠️ Lip-sync dari audio gagal, memakai animasi mulut bawaan:', err.message);
   }
@@ -2271,7 +2280,7 @@ async function generateVoiceoverPuck(scenes, outputWavPath) {
 // ============================================================================
 // 7. RENDER VIDEO 3D VIA REMOTION CLI
 // ============================================================================
-function renderRemotionVideo(propsFullPath, outputMp4Path) {
+function renderRemotionVideo(propsFullPath, outputMp4Path, rOpts = {}) {
   return new Promise((resolve, reject) => {
     const isWin = process.platform === 'win32';
     const q = (p) => (isWin ? `"${p}"` : p);
@@ -2279,14 +2288,14 @@ function renderRemotionVideo(propsFullPath, outputMp4Path) {
     const args = [
       'remotion',
       'render',
-      'DynamicShort',
+      rOpts.composition || 'DynamicShort',
       q(outputMp4Path),
       `--props=${q(propsFullPath)}`,
       `--gl=${process.env.REMOTION_GL || (process.platform === 'linux' ? 'swangle' : 'angle')}`,
       `--concurrency=${Number(process.env.REMOTION_CONCURRENCY) || (process.platform === 'linux' ? Math.max(2, Math.min(4, require('os').cpus().length)) : 2)}`,
     ];
     // Skala render: di Linux/GitHub Actions default 0.75 (810x1440) agar render jauh lebih cepat; di Windows 1.0 (1080x1920). Ubah dengan RENDER_SCALE.
-    const scale = Number(process.env.RENDER_SCALE) || (process.platform === 'linux' ? 0.75 : 1);
+    const scale = rOpts.scale || Number(process.env.RENDER_SCALE) || (process.platform === 'linux' ? 0.75 : 1);
     if (scale > 0 && scale < 1) args.push(`--scale=${scale}`);
 
     const child = spawn('npx', args, {
@@ -2834,6 +2843,382 @@ async function runSingleCycle(mode = 'full') {
   }
 }
 
+// ============================================================================
+// VIDEO PANJANG (landscape 16:9, cerita 3D bersambung) - dibuat tiap N hari
+//   node auto-pilot.cjs --long [--force]   -> buat 1 video panjang bila sudah waktunya
+//   node auto-pilot.cjs --check-long       -> dipakai GitHub Actions (due=true/false)
+//   LONG_EVERY_DAYS=2  LONG_TARGET_SEC=420  LONG_PUBLISH_TIME=15:00  LONG_RENDER_SCALE=0.5  LONG_CHAPTERS=5
+// ============================================================================
+const LONG_FILE = path.join(__dirname, 'long_history.json');
+const LONG_EVERY_DAYS = Math.max(1, Number(process.env.LONG_EVERY_DAYS) || 2);
+const LONG_TARGET_SEC = Math.min(600, Math.max(180, Number(process.env.LONG_TARGET_SEC) || 420));
+const LONG_CHAPTERS = Math.min(7, Math.max(3, Number(process.env.LONG_CHAPTERS) || 5));
+const LONG_PUBLISH_TIME = String(process.env.LONG_PUBLISH_TIME || '15:00').trim();
+const LONG_FPS = 24;
+const LONG_OUTRO_SEC = 6;
+
+function loadLongHistory() {
+  const l = loadJson(LONG_FILE, []);
+  return Array.isArray(l) ? l : [];
+}
+function saveLongHistory(entry) {
+  const l = loadLongHistory();
+  l.push({ ...entry, at: Date.now() });
+  fs.writeFileSync(LONG_FILE, JSON.stringify(l.slice(-100), null, 2));
+}
+function longIsDue() {
+  const l = loadLongHistory();
+  const last = l[l.length - 1];
+  if (!last) return true;
+  return Date.now() - last.at >= (LONG_EVERY_DAYS * 24 - 4) * 3600 * 1000; // toleransi 4 jam untuk jitter cron
+}
+function nextLongPublishAt() {
+  const [hh, mm] = LONG_PUBLISH_TIME.split(':').map((x) => Number(x) || 0);
+  const d = new Date();
+  d.setHours(hh, mm, 0, 0);
+  while (d.getTime() < Date.now() + 3 * 3600 * 1000) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+const fmtTs = (sec) => {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function longListsBlock() {
+  const lines = (obj) => Object.entries(obj).map(([k, v]) => `  - ${k}: ${v}`).join('\n');
+  return { sets: lines(STORY_SETS), cast: castLines() };
+}
+
+function buildLongOutlinePrompt({ topicPick, winners = [], existingTitles = [], recentSeries = [] }) {
+  const { sets, cast } = longListsBlock();
+  const mins = Math.round(LONG_TARGET_SEC / 60);
+  return `Kamu adalah penulis video panjang channel edukasi IT "INFINITE IT" (animasi 3D berkarakter, bahasa Indonesia santai). Susun KERANGKA satu video panjang berdurasi sekitar ${mins} menit berbentuk CERITA BERSAMBUNG ${LONG_CHAPTERS} BAB dari topik berikut.
+
+TOPIK ILMU: ${topicPick.topic}
+KATEGORI: ${topicPick.category}
+${winners.length ? `\nKONSEP TERBUKTI di channel ini (views tertinggi), tiru POLA hook/sudut/emosinya, bukan topiknya:\n${winners.map((w, i) => `  ${i + 1}. "${String(w.title).replace(/#\S+/g, '').trim()}" (${w.views} views)`).join('\n')}\n` : ''}
+STANDAR KONSEP:
+ - SATU janji besar untuk penonton yang jelas dalam 2 detik pertama, satu twist kuat, satu pelajaran utama. Ada taruhan/kerugian nyata yang terasa.
+ - Penonton video panjang bertahan karena rasa penasaran: tiap bab berakhir dengan pertanyaan atau kejutan kecil yang dijawab bab berikutnya.
+ - Eskalasi jelas: bab 1 kejadian + hook; bab 2 masalah membesar/penyelidikan; bab 3 bedah teknis dengan analogi sehari-hari; bab 4 solusi langkah praktis yang dipraktikkan tokoh; bab terakhir penutup TERSIRAT (orang-orang sekitar mengalami hal serupa dan butuh bantuan; tanpa menyebut usaha/bisnis/jualan/jasa/modal/cuan/harga), ringkasan pelajaran, ajakan Simpan/Follow.
+ - Fakta teknis akurat. Jangan mengarang statistik resmi atau menyebut korban/merek nyata. Cerita FIKSI terinspirasi kejadian umum. Jangan mengajarkan cara menyerang orang lain.
+ - Judul yang SUDAH ada di channel (cari sudut berbeda): [${existingTitles.slice(0, 60).map((t) => String(t).replace(/#\S+/g, '').trim()).join(' | ') || 'belum ada'}]
+ - Nama seri yang sudah dipakai: [${recentSeries.join(' | ') || 'belum ada'}]
+
+KARAKTER ("role") beserta sifat & gaya bicaranya (pilih 3-5 tokoh inti; "host" = Kak Infi, wajib ada sebagai pemandu penjelasan):
+${cast}
+LOKASI ("set") yang tersedia (tiap bab pilih 1 lokasi utama; total minimal 3 lokasi berbeda; hindari bolak-balik A-B-A):
+${sets}
+
+OUTPUT HANYA JSON murni:
+{
+ "seriesName": "nama seri catchy",
+ "youtubeTitle": "judul video panjang berbasis cerita/penasaran + 2 hashtag (maks 95 karakter, JANGAN pakai #Shorts)",
+ "topicBadge": "2-3 kata kapital",
+ "hookText": "2-4 kata KAPITAL penarik penasaran",
+ "thumbTitle": "2-4 kata KAPITAL clickbait JUJUR untuk thumbnail (maks 22 karakter)",
+ "thumbRibbon": "2-4 kata KAPITAL penegas dampak (maks 24 karakter)",
+ "ytDescription": "ringkasan cerita memancing penasaran + 3 poin pelajaran + ajakan follow INFINITE IT + 8-10 hashtag (tanpa #Shorts; JANGAN menyebut ide usaha/bisnis)",
+ "ytTags": ["12-15 kata kunci SEO tanpa #"],
+ "firstComment": "1 pertanyaan komentar yang mengajak penonton berbagi pengalaman",
+ "outroTitle": "pertanyaan ajakan singkat tentang pengalaman/pendapat penonton (maks 55 karakter)",
+ "outroDesc": "1 kalimat ajakan follow INFINITE IT",
+ "cast": ["host", "role lain", "role lain"],
+ "chapters": [
+  { "title": "judul bab 2-5 kata", "goal": "apa yang terjadi/dijelaskan di bab ini, 2 kalimat, termasuk cliffhanger penutup bab", "set": "id lokasi utama", "waktu": "pagi|siang|sore|malam" }
+ ]
+}
+Jumlah "chapters" harus tepat ${LONG_CHAPTERS}.`;
+}
+
+function buildLongChapterPrompt({ outline, k, prevTail, words, topicPick, recentSets }) {
+  const N = outline.chapters.length;
+  const ch = outline.chapters[k];
+  // Ambil blok aturan (suara, kontinuitas visual, daftar komponen) & skema adegan dari prompt Shorts agar tetap konsisten.
+  const base = buildStoryPrompt({ topicPick, recentHooks: [], existingTitles: [], recentSeries: [], recentSets, winners: [] });
+  const iRules = base.indexOf('ATURAN SUARA');
+  const iJson = base.indexOf('ATURAN JSON OUTPUT');
+  const iScenes = base.indexOf(' "scenes": [');
+  const rules = iRules >= 0 && iJson > iRules ? base.slice(iRules, iJson) : '';
+  const schema = iScenes >= 0 ? `{\n${base.slice(iScenes)}` : '{ "scenes": [] }';
+  const isFirst = k === 0;
+  const isLast = k === N - 1;
+  return `Kamu adalah penulis naskah video panjang "INFINITE IT" (cerita 3D berkarakter bersambung, bahasa lisan santai Indonesia). Tulis BAB ${k + 1} dari ${N}: "${ch.title}".
+
+PREMIS VIDEO: ${outline.youtubeTitle}
+SERI: ${outline.seriesName}
+TOPIK ILMU YANG HARUS TERSELIP: ${topicPick.topic}
+TOKOH INTI: ${outline.cast.join(', ')} (host = Kak Infi pemandu penjelasan)
+URUTAN BAB: ${outline.chapters.map((c, i) => `${i + 1}. ${c.title}`).join(' | ')}
+
+TUJUAN BAB INI: ${ch.goal}
+LOKASI UTAMA BAB INI: ${ch.set} (waktu ${ch.waktu || 'siang'}); boleh pindah ke satu lokasi lain bila cerita berpindah.
+${prevTail ? `\nBAB SEBELUMNYA ditutup dengan: "${prevTail}"\nLanjutkan mulus dari sini, JANGAN memperkenalkan ulang tokoh atau mengulang kejadian.\n` : ''}
+UKURAN BAB: 11-16 adegan, total sekitar ${words} kata (boleh ±10%), tiap adegan 1-2 kalimat pendek (10-24 kata), ritme cepat dan hidup, tanpa adegan filler.
+${isFirst ? `ADEGAN 1 = HOOK JOSS: maks 12 kata, langsung di tengah masalah/kejadian (in medias res), tanpa salam/perkenalan/"Tahukah kamu", wajib ada kerugian nyata/kontradiksi/fakta kontras, berakhir dengan celah penasaran.\n` : ''}${!isLast ? `ADEGAN TERAKHIR BAB: cliffhanger kecil (pertanyaan/kejutan) yang menggiring ke bab berikutnya.\n` : `BAB TERAKHIR: tunjukkan lewat KEJADIAN/DIALOG bahwa masalah ini dialami banyak orang di sekitar dan ada yang butuh bantuan (penonton menyimpulkan sendiri peluangnya). DILARANG menyebut: usaha, bisnis, jualan, berjualan, dagang, jasa, modal, untung, cuan, omzet, buka toko, rintis, startup, harga. Tutup dengan ringkasan satu kalimat pelajaran + ajakan Simpan/Follow.\n`}
+${rules}
+Untuk bab ini: tokoh yang tampil hanya dari TOKOH INTI; speaker yang bukan host/narator berbicara orang pertama.
+
+OUTPUT HANYA JSON murni dengan skema adegan berikut (tanpa markdown):
+${schema}`;
+}
+
+async function generateLongStory() {
+  const history = loadHistory();
+  const existingTitles = await fetchChannelTitles();
+  const topicPick = pickTopic(history, existingTitles, CHANNEL_WINNERS);
+  const recentSeries = history.slice(-8).map((h) => h.series).filter(Boolean);
+  const recentSetList = [...new Set(history.slice(-4).flatMap((h) => String(h.stageSeq || '').split('>')).filter((x) => STORY_SETS[x] && x !== 'studio'))];
+  const wps = Math.max(2.0, loadWps());
+  const totalWords = Math.round(LONG_TARGET_SEC * wps);
+  console.log(`   Topik : ${topicPick.topic}${topicPick.fromWinner ? '  (mengikuti kategori video terlaris)' : ''}`);
+  console.log(`   Target: ~${Math.round(LONG_TARGET_SEC / 60)} menit, ${LONG_CHAPTERS} bab, ±${totalWords} kata`);
+
+  // ---- 1) Kerangka ----
+  let outline = null;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3 && !outline; attempt++) {
+    try {
+      const data = await callGeminiWithFailover(TEXT_MODELS, {
+        contents: [{ parts: [{ text: buildLongOutlinePrompt({ topicPick, winners: CHANNEL_WINNERS, existingTitles, recentSeries }) }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.85 },
+      }, 120000);
+      const o = extractJson(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      if (!o || !Array.isArray(o.chapters) || o.chapters.length < 3) throw new Error('Kerangka bab tidak valid.');
+      o.chapters = o.chapters.slice(0, LONG_CHAPTERS).map((c) => ({
+        title: String(c.title || 'Bab').slice(0, 40),
+        goal: String(c.goal || '').slice(0, 400),
+        set: STORY_SETS[c.set] ? c.set : 'studio',
+        waktu: STORY_WAKTU.includes(c.waktu) ? c.waktu : 'siang',
+      }));
+      o.cast = (Array.isArray(o.cast) ? o.cast : []).filter((r) => r === 'host' || CAST_ROLES.includes(r));
+      if (!o.cast.includes('host')) o.cast.unshift('host');
+      if (o.cast.length < 3) o.cast.push(...['raka', 'ibu', 'bapak'].filter((r) => !o.cast.includes(r)).slice(0, 3 - o.cast.length));
+      o.youtubeTitle = String(o.youtubeTitle || topicPick.topic);
+      o.seriesName = String(o.seriesName || '');
+      outline = o;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`⚠️ Kerangka percobaan ${attempt}/3 ditolak: ${String(err.message).slice(0, 120)}`);
+    }
+  }
+  if (!outline) throw lastErr || new Error('Gagal membuat kerangka video panjang.');
+  console.log(`   Judul  : ${outline.youtubeTitle}`);
+  console.log(`   Bab    : ${outline.chapters.map((c, i) => `${i + 1}.${c.title}`).join(' | ')}`);
+
+  // ---- 2) Naskah per bab ----
+  const perChapter = Math.round(totalWords / outline.chapters.length);
+  const allScenes = [];
+  let prevTail = '';
+  for (let k = 0; k < outline.chapters.length; k++) {
+    let chScenes = null;
+    for (let attempt = 1; attempt <= 3 && !chScenes; attempt++) {
+      try {
+        const data = await callGeminiWithFailover(TEXT_MODELS, {
+          contents: [{ parts: [{ text: buildLongChapterPrompt({ outline, k, prevTail, words: perChapter, topicPick, recentSets: recentSetList }) }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.8 },
+        }, 150000);
+        const j = extractJson(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+        const arr = (j && Array.isArray(j.scenes) ? j.scenes : []).filter((s) => s && typeof s.phonetic === 'string' && s.phonetic.trim());
+        const w = arr.reduce((a, s) => a + s.phonetic.trim().split(/\s+/).length, 0);
+        if (arr.length < 8) throw new Error(`terlalu sedikit adegan (${arr.length})`);
+        if (w < perChapter * 0.6 || w > perChapter * 1.5) throw new Error(`jumlah kata ${w} jauh dari target ${perChapter}`);
+        chScenes = arr;
+      } catch (err) {
+        lastErr = err;
+        console.warn(`⚠️ Bab ${k + 1} percobaan ${attempt}/3 ditolak: ${String(err.message).slice(0, 120)}`);
+      }
+    }
+    if (!chScenes) throw lastErr || new Error(`Bab ${k + 1} gagal dibuat.`);
+    chScenes.forEach((s) => { s.chap = k; s.timeBadge = `BAB ${k + 1}: ${outline.chapters[k].title}`.slice(0, 30); });
+    allScenes.push(...chScenes);
+    prevTail = chScenes.slice(-2).map((s) => s.phonetic).join(' ').slice(0, 260);
+    console.log(`   ✍️ Bab ${k + 1}/${outline.chapters.length} selesai (${chScenes.length} adegan).`);
+  }
+
+  const parsed = { ...outline, scenes: allScenes };
+  const story = sanitizeCinematic(parsed, topicPick, recentSetList, { long: true, wordsMin: Math.round(totalWords * 0.7), wordsMax: Math.round(totalWords * 1.4) });
+  story.chapterTitles = outline.chapters.map((c) => c.title);
+  story.meta = {
+    topic: topicPick.topic,
+    category: topicPick.category,
+    series: story.seriesName || '',
+    hook: story.scenes[0].subtitle,
+    stageSeq: story.stageSeq,
+  };
+  return story;
+}
+
+function renderLongThumbnail(story, scenes, outPath) {
+  return new Promise((resolve, reject) => {
+    const hot = pickThumbScene(scenes) || { set: 'studio', waktu: 'siang', prop: null, cast: [{ role: 'host', pose: 'shocked_alert', emotion: 'kaget' }] };
+    const main = hot.cast.find((c) => c.role !== 'host') || hot.cast[0];
+    const props = {
+      durationInSeconds: 6,
+      voiceDurationSec: 0,
+      topic: story.topicBadge,
+      topicBadge: story.topicBadge,
+      place: 'modern_studio',
+      thumbTitle: story.thumbTitle || story.hookText || story.topicBadge,
+      thumbRibbon: story.thumbRibbon || '',
+      scenes: [{ start: 0, end: 6, action: 'explain', set: hot.set, waktu: hot.waktu, shot: 'standard', speaker: main.role, prop: hot.prop || null, text: '', subtitle: '', cast: [{ role: main.role, slot: 'R', pose: 'shocked_alert', emotion: /takut|kaget/.test(main.emotion || '') ? main.emotion : 'kaget' }] }],
+    };
+    const propsPath = outPath + '.props.json';
+    fs.writeFileSync(propsPath, JSON.stringify(props));
+    const isWin = process.platform === 'win32';
+    const q = (x) => (isWin ? `"${x}"` : x);
+    const args = ['remotion', 'still', 'LongStory', q(outPath), `--props=${q(propsPath)}`, '--frame=36', '--scale=0.6667', '--image-format=jpeg', '--jpeg-quality=88',
+      `--gl=${process.env.REMOTION_GL || (process.platform === 'linux' ? 'swangle' : 'angle')}`];
+    const child = spawn('npx', args, { cwd: __dirname, shell: isWin, stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    if (child.stderr) child.stderr.on('data', (d) => { err += d.toString(); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try { fs.unlinkSync(propsPath); } catch (_) {}
+      if (code === 0 && fs.existsSync(outPath)) resolve(outPath);
+      else reject(new Error(`render thumbnail panjang gagal (kode ${code}) ${err.slice(-200)}`));
+    });
+  });
+}
+
+async function uploadLongToYouTube(mp4Path, story, thumbPath, chapterLines) {
+  const auth = buildOAuthClient(YT_TOKEN_PATH);
+  if (!auth) throw new Error('youtube-token.json belum ada. Jalankan "node youtube-auth.cjs" dulu!');
+  const youtube = google.youtube({ version: 'v3', auth });
+  const publishMs = nextLongPublishAt();
+  const description = `${story.ytDescription}\n\n⏱️ BAB:\n${chapterLines.join('\n')}`.slice(0, 4900);
+  const response = await youtube.videos.insert({
+    part: ['snippet', 'status'],
+    requestBody: {
+      snippet: {
+        title: story.youtubeTitle.slice(0, 100),
+        description,
+        tags: story.ytTags,
+        categoryId: '28',
+        defaultLanguage: 'id',
+        defaultAudioLanguage: 'id',
+      },
+      status: {
+        privacyStatus: 'private',
+        publishAt: new Date(publishMs).toISOString(),
+        selfDeclaredMadeForKids: false,
+        containsSyntheticMedia: YT_SYNTHETIC_MEDIA,
+        embeddable: true,
+        publicStatsViewable: true,
+      },
+    },
+    media: { body: fs.createReadStream(mp4Path) },
+  });
+  const videoId = response.data.id;
+  console.log(`   🗓️ Video panjang dijadwalkan tayang: ${new Date(publishMs).toLocaleString('id-ID')}`);
+  await setYouTubeThumbnail(youtube, videoId, thumbPath);
+  if (YT_AUTO_COMMENT && story.firstComment) {
+    addPendingComment(videoId, story.firstComment);
+    console.log(`   💬 Komentar pertama disimpan, diposting otomatis saat video tayang: "${story.firstComment}"`);
+  }
+  return response.data;
+}
+
+async function runLongCycle(force = false) {
+  if (!force && !longIsDue()) {
+    console.log(`⏭️ Video panjang belum waktunya (jeda ${LONG_EVERY_DAYS} hari). Pakai --force untuk memaksa.`);
+    return true;
+  }
+  const stamp = Date.now();
+  const wavFileName = `auto_long_vo_${stamp}.wav`;
+  const propsFileName = `auto_long_props_${stamp}.json`;
+  const wavFullPath = path.join(PUBLIC_DIR, wavFileName);
+  const propsFullPath = path.join(PUBLIC_DIR, propsFileName);
+  let ok = false;
+  console.log('\n======================================================');
+  console.log(`🎞️ [${new Date().toLocaleString('id-ID')}] MEMULAI VIDEO PANJANG (${GEMINI_KEYS.length} API Key aktif)`);
+  console.log('======================================================');
+  try {
+    console.log('📝 [1/4] Membuat kerangka & naskah per bab dengan Gemini...');
+    const story = await generateLongStory();
+    console.log(`   Adegan: ${story.scenes.length} | Seri: ${story.seriesName || '-'}`);
+
+    console.log('🎙️ [2/4] Merekam voiceover multi-suara (video panjang, butuh beberapa menit)...');
+    TTS_TRIES = 4;
+    const { voiceDurationSec, timedScenes, mouth } = await generateVoiceoverPuck(story.scenes, wavFullPath, { fps: LONG_FPS });
+    const totalDurationSec = Number((voiceDurationSec + LONG_OUTRO_SEC).toFixed(1));
+    console.log(`   Durasi suara: ${voiceDurationSec}s → Total video: ${totalDurationSec}s (${(totalDurationSec / 60).toFixed(1)} menit)`);
+    if (voiceDurationSec < 150) throw new Error(`Suara hanya ${voiceDurationSec}s, terlalu pendek untuk video panjang.`);
+
+    const safeSlug = story.youtubeTitle.replace(/#[^\s#]+/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || `infinite_it_long_${stamp}`;
+    const mp4FileName = `LONG_${safeSlug}_${stamp}.mp4`;
+    const mp4FullPath = path.join(OUT_DIR, mp4FileName);
+    fs.writeFileSync(propsFullPath, JSON.stringify({
+      audioFile: wavFileName,
+      bgmFile: fs.existsSync(path.join(PUBLIC_DIR, 'bgm.wav')) ? 'bgm.wav' : '',
+      sfxFile: '',
+      durationInSeconds: totalDurationSec,
+      voiceDurationSec,
+      topic: story.topicBadge,
+      topicBadge: story.topicBadge,
+      hookText: story.hookText,
+      seriesName: story.seriesName || '',
+      place: story.place,
+      stageMode: timedScenes[0]?.stage || 'presenter_stage',
+      scenes: timedScenes,
+      subtitles: [],
+      mouthOpen: mouth.open,
+      mouthWide: mouth.wide,
+      mouthEmph: mouth.emph,
+      outroTitle: story.outroTitle,
+      outroDesc: story.outroDesc,
+    }));
+
+    const scale = Number(process.env.LONG_RENDER_SCALE) || (process.platform === 'linux' ? 0.5 : 0.6667);
+    console.log(`🎬 [3/4] Merender video panjang (${Math.round(1920 * scale)}x${Math.round(1080 * scale)}, ${LONG_FPS} fps). Ini yang paling lama...`);
+    await renderRemotionVideo(propsFullPath, mp4FullPath, { composition: 'LongStory', scale });
+    console.log(`   Render selesai: out/${mp4FileName}`);
+
+    let thumbPath = null;
+    try {
+      thumbPath = await renderLongThumbnail(story, timedScenes, path.join(OUT_DIR, `LONG_${safeSlug}_${stamp}_thumb.jpg`));
+      console.log('   🖼️ Thumbnail landscape dibuat.');
+    } catch (e) {
+      console.warn(`   ⚠️ Thumbnail panjang gagal: ${String(e.message).slice(0, 140)}`);
+    }
+
+    // Daftar bab (stempel waktu) untuk deskripsi YouTube
+    const chapStart = new Map();
+    timedScenes.forEach((s) => { if (Number.isInteger(s.chap) && !chapStart.has(s.chap)) chapStart.set(s.chap, s.start); });
+    const chapterLines = story.chapterTitles.map((t, i) => `${fmtTs(i === 0 ? 0 : chapStart.get(i) || 0)} ${t}`);
+
+    console.log('☁️ [4/4] Mengunggah video panjang ke Google Drive & YouTube...');
+    let driveOk = false;
+    try {
+      const up = await uploadToGoogleDrive(mp4FullPath, mp4FileName, `JUDUL:\n${story.youtubeTitle}\n\nDESKRIPSI:\n${story.ytDescription}\n\nBAB:\n${chapterLines.join('\n')}`);
+      driveOk = true;
+      console.log('✅ SUKSES TERUPLOAD KE GOOGLE DRIVE!');
+      console.log(`   Link Drive: ${up.webViewLink}`);
+    } catch (e) {
+      console.error('❌ Upload Drive gagal:', e.message);
+    }
+    let ytId = null;
+    if (YT_UPLOAD) {
+      const yt = await uploadLongToYouTube(mp4FullPath, story, thumbPath, chapterLines);
+      ytId = yt.id;
+      console.log(`▶️ SUKSES TERUPLOAD KE YOUTUBE (private, terjadwal | AI=${YT_SYNTHETIC_MEDIA})!`);
+      console.log(`   https://youtube.com/watch?v=${yt.id}`);
+    }
+    saveLongHistory({ title: story.youtubeTitle, ytId, ...story.meta });
+    if (driveOk) removeLocalVideo(mp4FullPath);
+    if (thumbPath && !KEEP_LOCAL) { try { fs.unlinkSync(thumbPath); } catch (_) {} }
+    ok = true;
+  } catch (err) {
+    console.error('❌ Video panjang gagal:', err.message);
+  } finally {
+    try {
+      if (fs.existsSync(wavFullPath)) fs.unlinkSync(wavFullPath);
+      if (fs.existsSync(propsFullPath)) fs.unlinkSync(propsFullPath);
+    } catch (_) {}
+  }
+  return ok;
+}
+
 // ----------------------------------------------------------------------------
 // CLI KOMENTAR (untuk video yang sudah terlanjur diunggah / posting manual cepat)
 //   node auto-pilot.cjs --comments                      -> cek & posting komentar tertunda sekarang
@@ -2892,6 +3277,21 @@ if (require.main === module) {
     console.log(bad ? `❌ ${bad} masalah` : '✅ 300 video acak: tidak ada cewek bersuara Puck/cowok, tidak ada suara kembar, gender sesuai.');
     process.exit(bad ? 1 : 0);
   }
+  if (cliArgs.includes('--check-long')) {
+    // Dipakai GitHub Actions: lewati langkah berat bila video panjang belum waktunya
+    const due = longIsDue() || cliArgs.includes('--force');
+    console.log(due ? 'Video panjang: sudah waktunya.' : `Video panjang: belum waktunya (jeda ${LONG_EVERY_DAYS} hari).`);
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `due=${due ? 'true' : 'false'}\n`);
+    process.exit(0);
+  }
+  if (cliArgs.includes('--long')) {
+    runLongCycle(cliArgs.includes('--force'))
+      .then((ok) => {
+        console.log(ok ? '✅ Selesai.' : '❌ Video panjang gagal (akan dicoba lagi di jadwal berikutnya).');
+        process.exit(ok ? 0 : 1);
+      })
+      .catch((err) => { console.error('❌', err.message); process.exit(1); });
+  } else
   if (cliArgs.includes('--check-queue')) {
     // Dipakai GitHub Actions: kalau antrian penuh, langkah berat (apt, render) dilewati supaya run selesai ~1 menit
     queueIsFull()

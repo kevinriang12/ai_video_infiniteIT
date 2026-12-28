@@ -748,6 +748,7 @@ function sharedStems(a, b) {
   return n;
 }
 let _titleCache = { at: 0, titles: [] };
+let CHANNEL_WINNERS = []; // [{title, views}] views tertinggi di channel ini
 async function fetchChannelTitles() {
   if (Date.now() - _titleCache.at < 10 * 60 * 1000 && _titleCache.titles.length) return _titleCache.titles;
   try {
@@ -758,13 +759,29 @@ async function fetchChannelTitles() {
     const uploads = ch.data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
     if (!uploads) return _titleCache.titles;
     const titles = [];
+    const idByTitle = [];
     let token;
     for (let page = 0; page < 4; page++) {
-      const r = await youtube.playlistItems.list({ part: 'snippet', playlistId: uploads, maxResults: 50, pageToken: token });
-      (r.data.items || []).forEach((i) => i.snippet?.title && titles.push(i.snippet.title));
+      const r = await youtube.playlistItems.list({ part: 'snippet,contentDetails', playlistId: uploads, maxResults: 50, pageToken: token });
+      (r.data.items || []).forEach((i) => {
+        if (i.snippet?.title) { titles.push(i.snippet.title); if (i.contentDetails?.videoId) idByTitle.push({ id: i.contentDetails.videoId, title: i.snippet.title }); }
+      });
       token = r.data.nextPageToken;
       if (!token) break;
     }
+    try {
+      const stats = [];
+      for (let i = 0; i < idByTitle.length; i += 50) {
+        const chunk = idByTitle.slice(i, i + 50);
+        const v = await youtube.videos.list({ part: 'statistics', id: chunk.map((x) => x.id).join(',') });
+        (v.data.items || []).forEach((it) => {
+          const t = chunk.find((x) => x.id === it.id);
+          if (t) stats.push({ title: t.title, views: Number(it.statistics?.viewCount || 0) });
+        });
+      }
+      CHANNEL_WINNERS = stats.filter((x) => x.views > 0).sort((a, b) => b.views - a.views).slice(0, 3);
+      if (CHANNEL_WINNERS.length) console.log(`   🏆 Konsep terbaik channel: ${CHANNEL_WINNERS.map((w) => `${w.views} views`).join(', ')} (jadi acuan topik & gaya).`);
+    } catch (_) { /* statistik gagal: abaikan, pakai topik acak */ }
     _titleCache = { at: Date.now(), titles };
     console.log(`   🔎 Memindai channel: ${titles.length} video ditemukan, topik yang sama akan dihindari.`);
     return titles;
@@ -774,7 +791,7 @@ async function fetchChannelTitles() {
   }
 }
 
-function pickTopic(history, existingTitles = []) {
+function pickTopic(history, existingTitles = [], winners = []) {
   const lastIdx = new Map();
   history.forEach((h, i) => {
     if (h.topic) lastIdx.set(h.topic, i);
@@ -800,12 +817,30 @@ function pickTopic(history, existingTitles = []) {
     pool = [...all].sort((a, b) => a.idx - b.idx).slice(0, 15);
   }
   const fresh = pool.filter((x) => !recentCats.includes(x.cat.category));
-  const pick = randItem(fresh.length ? fresh : pool);
+  let pick = randItem(fresh.length ? fresh : pool);
+  // Ikuti pemenang: ~60% kali, pilih kategori yang paling mirip dengan video ber-views tertinggi (video itu bilang: gandakan yang berhasil).
+  const WINNER_BIAS = Number(process.env.WINNER_BIAS ?? 0.6);
+  if (winners.length && Math.random() < WINNER_BIAS) {
+    const wStems = winners.map((w) => topicStems(w.title));
+    const catScore = new Map();
+    for (const c of TOPIC_BANK) {
+      const cs = topicStems(`${c.category} ${c.topics.join(' ')}`);
+      catScore.set(c.category, wStems.reduce((a, st, i) => a + sharedStems(cs, st) * (winners.length - i), 0));
+    }
+    const ranked = pool.filter((x) => catScore.get(x.cat.category) > 0).sort((a, b) => catScore.get(b.cat.category) - catScore.get(a.cat.category));
+    if (ranked.length) {
+      const bestCat = ranked[0].cat.category;
+      const sameCat = ranked.filter((x) => x.cat.category === bestCat && !recentCats.slice(-1).includes(x.cat.category));
+      pick = randItem(sameCat.length ? sameCat : ranked.filter((x) => x.cat.category === bestCat));
+      pick.fromWinner = true;
+    }
+  }
 
   const placeCandidates = pick.cat.places.filter((p) => !recentPlaces.includes(p));
   const chosenPlace = randItem(placeCandidates.length ? placeCandidates : pick.cat.places);
 
   return {
+    fromWinner: !!pick.fromWinner,
     category: pick.cat.category,
     topic: pick.topic,
     place: chosenPlace,
@@ -1045,8 +1080,8 @@ Kembalikan HANYA JSON murni sesuai struktur di atas tanpa markdown.`;
 // 4B. MODE CERITA SINEMATIK (banyak karakter, banyak lokasi, ide bisnis)
 // ============================================================================
 const STORY_MODE = String(process.env.STORY_MODE || 'true').toLowerCase() !== 'false';
-const STORY_WORDS_MIN = Number(process.env.STORY_WORDS_MIN) || 105;
-const STORY_WORDS_MAX = Number(process.env.STORY_WORDS_MAX) || 170;
+const STORY_WORDS_MIN = Number(process.env.STORY_WORDS_MIN) || 72; // ~72-98 kata = sekitar 33-40 detik suara
+const STORY_WORDS_MAX = Number(process.env.STORY_WORDS_MAX) || 98;
 const CAST_CATALOG = {
   host: 'Kak Infi, pemandu channel (hoodie biru, rambut keriting) - penjelas/ahli yang menerangkan cara kerja & solusi',
   ibu: 'Ibu rumah tangga (daster pink)',
@@ -1188,7 +1223,7 @@ function castLines() {
   }).join('\n');
 }
 
-function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [], recentSets = [] }) {
+function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentSeries = [], recentSets = [], winners = [] }) {
   const lines = (obj) => Object.entries(obj).map(([k, v]) => `  - ${k}: ${v}`).join('\n');
   const props = (topicPick.propsPool || VALID_PROPS).join(', ');
   return `Kamu adalah storyteller konten Shorts "INFINITE IT". Gaya ngomongnya santai, akrab, LISAN banget seperti ngobrol sama teman (bukan baca artikel, bukan kuliah). Ubah TOPIK di bawah menjadi MINI CERITA berkarakter yang mengalir mulus, emosinya naik-turun terasa, tidak lompat-lompat, memberi ilmu yang akurat, dan ditutup dengan PELUANG yang hanya TERSIRAT dari alur cerita (tanpa disebut terang-terangan).
@@ -1196,13 +1231,24 @@ function buildStoryPrompt({ topicPick, recentHooks, existingTitles = [], recentS
 TOPIK ILMU YANG HARUS TERSELIP: ${topicPick.topic}
 KATEGORI: ${topicPick.category}
 
-STRUKTUR 6-8 ADEGAN (tiap adegan 14-24 kata, 1-2 kalimat, supaya napas cerita lega):
- 1. HOOK (adegan 1): langsung ke kejadian konkret yang bikin kaget/penasaran, sebut nama tokoh. Maks 16 kata. Hindari pembuka mirip: [${recentHooks.join(' | ') || 'belum ada'}]
+STANDAR KONSEP (video ini harus bisa dipahami dalam 2 detik pertama, tanpa konteks):
+ - SATU janji jelas untuk penonton (apa yang akan mereka tahu/hindari), SATU kejutan/twist, SATU pelajaran. Jangan menumpuk banyak topik.
+ - Tes "langsung paham isinya?": orang yang baru lihat 2 detik pertama harus tahu siapa, apa yang terjadi, dan kenapa itu penting.
+ - Ada taruhan/kerugian nyata yang terasa (uang, data, waktu, malu, aman/tidak), bukan penjelasan teknis datar.
+ - Jangan ada adegan filler. Tiap adegan memajukan cerita atau menaikkan rasa penasaran.
+${winners && winners.length ? `
+KONSEP TERBUKTI di channel ini (views tertinggi):\n${winners.map((w, i) => `  ${i + 1}. "${String(w.title).replace(/#\S+/g, '').trim()}" (${w.views} views)`).join('\n')}\nTiru POLA-nya (jenis hook, sudut pandang, emosi, format), BUKAN topiknya persis. Topik tetap dari TOPIK ILMU di atas.\n` : ''}
+STRUKTUR 5-7 ADEGAN (tiap adegan 10-17 kata, 1-2 kalimat pendek, ritme cepat):
+ 1. HOOK (adegan 1) - HARUS JOSS, ini penentu penonton swipe atau tidak:
+    - Kalimat pertama maks 12 kata, LANGSUNG di tengah masalah/kejadian (in medias res), sebut nama tokoh atau "kamu". Tanpa salam, tanpa perkenalan, tanpa "Tahukah kamu", "Halo guys", "Pernah nggak".
+    - Wajib mengandung SALAH SATU: kerugian nyata yang sedang terjadi, kontradiksi mengejutkan, atau angka/fakta kontras yang konkret. Akhiri dengan celah penasaran (jawabannya baru muncul di adegan berikutnya).
+    - Isi "hookOptions": 3 kandidat hook berbeda gaya, lalu adegan 1 memakai yang TERBAIK (paling jelas + paling bikin penasaran). hookText di layar 2-4 kata, memicu penasaran atau rasa rugi.
+    - Hindari pembuka mirip: [${recentHooks.join(' | ') || 'belum ada'}]
  2. KONTEKS & MASALAH (2 adegan): lanjutkan kejadian dengan sambungan lisan ("Eh, tiba-tiba...", "Gak disangka...", "Di situ mulai panik..."). Tokoh bingung/kaget/kesal.
  3. BEDAH TEKNIS (2 adegan): Kak Infi (host) menjelaskan cara kerjanya dengan analogi sehari-hari yang akurat.
  4. SOLUSI & HASIL (1-2 adegan): 2 langkah aman yang langsung dipraktikkan tokoh, lalu tokoh lega.
  5. PENUTUP TERSIRAT (1-2 adegan terakhir): tunjukkan lewat KEJADIAN/DIALOG tokoh bahwa masalah tadi dialami banyak orang di sekitar dan ada yang butuh bantuan (mis. tetangga ramai minta dibantu, tokoh jadi tempat bertanya, orang lain antre minta dibantu). Penonton yang menyimpulkan sendiri ada peluangnya. DILARANG KERAS menyebut kata/frasa: usaha, bisnis, jualan, berjualan, dagang, jasa, modal, untung, cuan, omzet, buka toko, rintis, startup, harga, atau menyebut jenis usaha tertentu. Tutup dengan ringkasan satu kalimat tentang pelajarannya + ajakan Simpan/Follow, atau cliffhanger "Besok: ...".
-Total 6-8 adegan, sekitar ${STORY_WORDS_MIN}-${STORY_WORDS_MAX} kata. Durasi mengikuti isi cerita, yang penting tuntas.
+Total 5-7 adegan, sekitar ${STORY_WORDS_MIN}-${STORY_WORDS_MAX} kata (±35 detik bicara). JANGAN lebih panjang dari itu: padat, cepat, tuntas.
 
 ATURAN SUARA ("phonetic") - PENTING AGAR TIDAK BOCOR/DIBACA SALAH:
 - DILARANG label pembicara ("Narator:", "Bu Sari:"), DILARANG arahan dalam kurung [...], (...), tanda bintang *...*, atau emoji. Tulis HANYA kata yang benar-benar diucapkan.
@@ -1241,6 +1287,7 @@ BENDA 3D ("prop", opsional, boleh null): ${props}, atau pilih dari: ${VALID_PROP
 
 ATURAN JSON OUTPUT (HANYA JSON murni, tanpa markdown):
 {
+ "hookOptions": ["hook alternatif 1", "hook alternatif 2", "hook alternatif 3"],
  "seriesName": "nama seri catchy, contoh: Kisah Warung Bu Sari",
  "youtubeTitle": "judul menarik berbasis CERITA/RASA PENASARAN, bukan sekadar topik, + 2 hashtag + #Shorts (maks 95 karakter)",
  "topicBadge": "2-3 kata kapital",
@@ -1280,7 +1327,7 @@ function sanitizeCinematic(parsed, topicPick, recentSets = []) {
     .slice(0, 10);
   if (base.length < 5) throw new Error(`Adegan cerita terlalu sedikit (${base.length}, minimal 5).`);
   const totalWords = base.reduce((a, s) => a + s.phonetic.trim().split(/\s+/).filter(Boolean).length, 0);
-  if (totalWords > STORY_WORDS_MAX + 40) throw new Error(`Naskah cerita terlalu panjang (${totalWords} kata).`);
+  if (totalWords > STORY_WORDS_MAX + 22) throw new Error(`Naskah cerita terlalu panjang (${totalWords} kata).`);
   if (totalWords < Math.round(STORY_WORDS_MIN * 0.75)) throw new Error(`Naskah cerita terlalu pendek (${totalWords} kata).`);
 
   let prevSet = 'studio';
@@ -1479,13 +1526,13 @@ const hookKey = (t) =>
 async function generateScriptAndStoryboard() {
   const history = loadHistory();
   const existingTitles = await fetchChannelTitles();
-  const topicPick = pickTopic(history, existingTitles);
+  const topicPick = pickTopic(history, existingTitles, CHANNEL_WINNERS);
   const arc = pickAvoiding(ARCS, history.slice(-3).map((h) => h.arcId));
   const hookStyle = pickAvoiding(HOOKS, history.slice(-4).map((h) => h.hookId));
   const recentHooks = history.slice(-12).map((h) => h.hook).filter(Boolean);
   const recentHookKeys = new Set(history.slice(-12).map((h) => hookKey(h.hook)).filter(Boolean));
 
-  console.log(`   Topik : ${topicPick.topic}`);
+  console.log(`   Topik : ${topicPick.topic}${topicPick.fromWinner ? '  (mengikuti kategori video terlaris)' : ''}`);
   console.log(`   Lokasi: ${topicPick.place} | Alur: ${arc.id} | Hook: ${hookStyle.id}`);
 
   let lastErr = null;
@@ -1496,7 +1543,7 @@ async function generateScriptAndStoryboard() {
       const recentSetList = [...new Set(history.slice(-4).flatMap((h) => String(h.stageSeq || '').split('>')).filter((x) => STORY_SETS[x] && x !== 'studio'))];
       const plan = STORY_MODE ? [] : buildPlan(sceneCount, history);
       const prompt = STORY_MODE
-        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean), recentSets: recentSetList })
+        ? buildStoryPrompt({ topicPick, recentHooks: recentHooks.concat(rejectedHooks), existingTitles, recentSeries: history.slice(-8).map((h) => h.series).filter(Boolean), recentSets: recentSetList, winners: CHANNEL_WINNERS })
         : buildPrompt({ topicPick, arc, hookStyle, recentHooks: recentHooks.concat(rejectedHooks), plan, existingTitles });
 
       const data = await callGeminiWithFailover(TEXT_MODELS, {

@@ -964,5 +964,18 @@
     "stageSeq": "kafe>studio",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-27T23:03:37.258Z"
+  },
+  {
+    "title": "HP RAM 8 GB Tapi Kok Masih Lemot?! Ini Penyebabnya! 📱⚡ #Shorts #InfiniteIT",
+    "topic": "RAM vs penyimpanan: kenapa HP 8 GB masih bisa lemot",
+    "category": "FAKTA HARDWARE",
+    "place": "modern_studio",
+    "arcId": "bedah",
+    "hookId": "salah",
+    "hook": "Waduh! HP-ku ini RAM-nya 8 GB, tapi buka dua aplikasi aja langsung patah-patah!",
+    "actionSeq": "story:8",
+    "stageSeq": "warung>studio",
+    "series": "Kisah Tekno Raka",
+    "createdAt": "2026-12-28T00:27:06.412Z"
   }
 ]

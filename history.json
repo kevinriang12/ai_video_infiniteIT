@@ -1003,5 +1003,18 @@
     "stageSeq": "taman>studio",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-28T06:19:52.796Z"
+  },
+  {
+    "title": "Gembok HTTPS Ternyata Bisa Palsu?! Awas Data Diretas! 🚨💻 #CyberSecurity #Shorts",
+    "topic": "kenapa gembok HTTPS bukan jaminan situs itu aman",
+    "category": "RAHASIA INTERNET",
+    "place": "modern_studio",
+    "arcId": "serangan",
+    "hookId": "kontras",
+    "hook": "Raka kaget banget pas sadar situs web dengan gembok hijau yang dia buka ternyata sarang malware!",
+    "actionSeq": "story:6",
+    "stageSeq": "kamar>studio",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-28T07:03:07.762Z"
   }
 ]

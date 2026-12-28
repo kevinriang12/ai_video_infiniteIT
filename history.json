@@ -977,5 +977,18 @@
     "stageSeq": "warung>studio",
     "series": "Kisah Tekno Raka",
     "createdAt": "2026-12-28T00:27:06.412Z"
+  },
+  {
+    "title": "Pola vs PIN vs Sidik Jari: Mana Paling Gampang Dibobol?! 😱📱 #KeamananHP #Shorts",
+    "topic": "sidik jari, PIN, atau pola: mana yang paling mudah dibobol",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "detektif",
+    "hookId": "peringatan",
+    "hook": "Waduh, kunci pola HP-ku ketahuan cuma dari bekas usapan jari di layar!",
+    "actionSeq": "story:8",
+    "stageSeq": "kamar>studio>rumah_luar",
+    "series": "Rahasia HP Raka",
+    "createdAt": "2026-12-28T04:46:55.457Z"
   }
 ]

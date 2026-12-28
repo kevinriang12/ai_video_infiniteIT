@@ -3140,7 +3140,8 @@ const StoryScene3D = ({
   sec, voiceEndSec, isOutro = false, activeStep, prevStep, sceneProgress = 0, mouthOpen = [], mouthWide = [], mouthEmph = [], seed = 0,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width: vw, height: vh } = useVideoConfig();
+  const wideK = vw > vh ? 1.9 : 1; // landscape: tokoh disebar lebih lebar
   const lastSet = activeStep?.set;
   const setId = STORY_SETS[lastSet] || NEW_SET_THEMES[lastSet] || PLACE_THEMES[lastSet] ? lastSet : 'studio';
   const baseTheme = STORY_SETS[setId] || NEW_SET_THEMES[setId] || PLACE_THEMES[setId] || STORY_SETS.studio;
@@ -3155,8 +3156,8 @@ const StoryScene3D = ({
     accent: hueShift(baseTheme.accent || '#38bdf8', vShift * 2),
   };
 
-  const castNow = isOutro ? [{ role: 'host', slot: 'C', x: 0, pose: 'thumbs_up', emotion: 'senang', emote: null }] : normalizeCast(activeStep?.cast);
-  const castPrev = normalizeCast(prevStep?.cast);
+  const castNow = isOutro ? [{ role: 'host', slot: 'C', x: 0, pose: 'thumbs_up', emotion: 'senang', emote: null }] : normalizeCast(activeStep?.cast).map((c) => ({ ...c, x: c.x * wideK }));
+  const castPrev = normalizeCast(prevStep?.cast).map((c) => ({ ...c, x: c.x * wideK }));
   const prevSame = prevStep && prevStep !== activeStep;
   const n = castNow.length;
 
@@ -3217,12 +3218,12 @@ const StoryScene3D = ({
   const accent = theme.accent;
   const hasSeated = castNow.some((c) => c.pose === 'sit_typing');
   const propName = activeStep?.prop && !isOutro ? activeStep.prop : null;
-  const freeX = [-1.0, 1.0].find((x) => castNow.every((c) => Math.abs(c.x - x) > 0.75));
+  const freeX = [-1.0 * wideK, 1.0 * wideK].find((x) => castNow.every((c) => Math.abs(c.x - x) > 0.75));
   const popScale =
     1.0 + interpolate(elapsedFrames, [0, 14, 26], [-0.4, 0.06, 0], { extrapolateRight: 'clamp' });
 
   return (
-    <ThreeCanvas width={1080} height={1920} camera={{ fov: 46 }}>
+    <ThreeCanvas width={vw} height={vh} camera={{ fov: 46 }}>
       <CameraRig pos={[camX, camY, camZ]} lookAt={[lookX, lookY, lookZ]} />
       <ambientLight intensity={(outdoor ? 1.1 : 0.95) * tod.amb} color={tod.tint} />
       <directionalLight position={[5, 11, 8]} intensity={1.35 * (0.6 + 0.4 * tod.amb)} color={tod.tint} />
@@ -4059,6 +4060,8 @@ function chunkTimeline(chunks, startSec, endSec, fps, mouthOpen) {
 }
 
 const CaptionChunk = ({ text, highlight, frame, from }) => {
+  const { width: vw, height: vh } = useVideoConfig();
+  const wide = vw > vh;
   const age = Math.max(0, frame - from);
   const pop = interpolate(age, [0, 3, 7], [0.78, 1.08, 1], { extrapolateRight: 'clamp' });
   const hl = String(highlight || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -4067,9 +4070,9 @@ const CaptionChunk = ({ text, highlight, frame, from }) => {
     <div
       style={{
         position: 'absolute',
-        bottom: 470,
-        left: 40,
-        right: 150,
+        bottom: wide ? 52 : 470,
+        left: wide ? 120 : 40,
+        right: wide ? 120 : 150,
         display: 'flex',
         justifyContent: 'center',
         zIndex: 25,
@@ -4081,9 +4084,9 @@ const CaptionChunk = ({ text, highlight, frame, from }) => {
           background: 'rgba(8, 14, 30, 0.82)',
           border: '3px solid rgba(56,189,248,0.55)',
           borderRadius: 26,
-          padding: '14px 34px 18px',
+          padding: wide ? '10px 30px 12px' : '14px 34px 18px',
           textAlign: 'center',
-          fontSize: 78,
+          fontSize: wide ? 56 : 78,
           fontWeight: 900,
           lineHeight: 1.12,
           textTransform: 'uppercase',
@@ -4111,11 +4114,13 @@ const CaptionChunk = ({ text, highlight, frame, from }) => {
 
 const PropLabelSticker = ({ prop, frame, from }) => {
   const label = PROP_LABELS[prop];
+  const { width: vw, height: vh } = useVideoConfig();
+  const wide = vw > vh;
   if (!label) return null;
   const age = Math.max(0, frame - from);
   const pop = interpolate(age, [0, 5, 10], [0, 1.12, 1], { extrapolateRight: 'clamp' });
   return (
-    <div style={{ position: 'absolute', left: 48, bottom: 700, zIndex: 24, transform: `scale(${pop}) rotate(-3deg)`, transformOrigin: 'left center' }}>
+    <div style={{ position: 'absolute', left: wide ? 70 : 48, bottom: wide ? 190 : 700, zIndex: 24, transform: `scale(${pop}) rotate(-3deg)`, transformOrigin: 'left center' }}>
       <div
         style={{
           background: '#facc15',
@@ -4151,11 +4156,14 @@ export const DynamicShortVideo = ({
   mouthWide = [],
   mouthEmph = [],
   hookText = '',
+  thumbTitle = '',
+  thumbRibbon = '',
   outroTitle = 'Simpan Video Ini Biar Gak Salah Paham Lagi!',
   outroDesc = 'Follow akun INFINITE IT untuk edukasi teknologi singkat dan mudah dipahami.',
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width: vw, height: vh } = useVideoConfig();
+  const wide = vw > vh;
   const safeFps = Number(fps) || 30;
   const sec = frame / safeFps;
 
@@ -4337,10 +4345,13 @@ export const DynamicShortVideo = ({
       {/* Header Branding & Topic Badge */}
       <div
         style={{
+          opacity: thumbTitle ? 0 : 1,
           position: 'absolute',
-          top: 68,
+          top: wide ? 22 : 68,
           left: 0,
           right: 0,
+          transform: wide ? 'scale(0.72)' : undefined,
+          transformOrigin: 'top center',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -4398,13 +4409,13 @@ export const DynamicShortVideo = ({
       </div>
 
       {/* Banner Hook di area atas agar tidak menutupi maskot atau bertumpuk dengan subtitle */}
-      {showHook && (
+      {showHook && !thumbTitle && (
         <div
           style={{
             position: 'absolute',
-            top: 235,
-            left: 50,
-            right: 50,
+            top: wide ? 150 : 235,
+            left: wide ? 300 : 50,
+            right: wide ? 300 : 50,
             zIndex: 30,
             display: 'flex',
             justifyContent: 'center',
@@ -4418,7 +4429,7 @@ export const DynamicShortVideo = ({
               color: '#0f172a',
               padding: '20px 32px',
               borderRadius: 24,
-              fontSize: 58,
+              fontSize: wide ? 50 : 58,
               fontWeight: 900,
               lineHeight: 1.12,
               textAlign: 'center',
@@ -4432,8 +4443,8 @@ export const DynamicShortVideo = ({
       )}
 
       {/* Kartu judul seri (3 detik pertama) */}
-      {seriesName && sec < 3.6 && (
-        <div style={{ position: 'absolute', top: 150, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 29, opacity: interpolate(sec, [0, 0.35, 2.9, 3.5], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }), transform: `translateY(${interpolate(hookPop, [0, 1], [-24, 0])}px)` }}>
+      {seriesName && sec < 3.6 && !thumbTitle && (
+        <div style={{ position: 'absolute', top: wide ? 128 : 150, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 29, opacity: interpolate(sec, [0, 0.35, 2.9, 3.5], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }), transform: `translateY(${interpolate(hookPop, [0, 1], [-24, 0])}px)` }}>
           <div style={{ background: 'linear-gradient(180deg,#14532d,#052e16)', border: '4px solid #fde047', borderRadius: 20, padding: '8px 30px', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }}>
             <div style={{ color: '#fde047', fontSize: 22, fontWeight: 900, letterSpacing: 4 }}>SERI</div>
             <div style={{ color: '#fff', fontSize: 38, fontWeight: 900, lineHeight: 1.05 }}>{String(seriesName).toUpperCase()}</div>
@@ -4446,9 +4457,9 @@ export const DynamicShortVideo = ({
         <div
           style={{
             position: 'absolute',
-            top: 225,
-            left: 52,
-            right: 52,
+            top: wide ? 120 : 225,
+            left: wide ? 420 : 52,
+            right: wide ? 420 : 52,
             transform: `translateY(${interpolate(hudPop, [0, 1], [18, 0])}px) scale(${0.95 + hudPop * 0.05})`,
             opacity: hudPop,
             zIndex: 19,
@@ -4466,7 +4477,7 @@ export const DynamicShortVideo = ({
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '0 55px',
+            padding: wide ? '0 420px' : '0 55px',
             zIndex: 22,
           }}
         >
@@ -4535,8 +4546,30 @@ export const DynamicShortVideo = ({
         </AbsoluteFill>
       )}
 
+      {/* Thumbnail video panjang (landscape): judul besar di kiri */}
+      {thumbTitle && (
+        <AbsoluteFill style={{ zIndex: 60, background: 'linear-gradient(90deg, rgba(8,12,28,0.88) 0%, rgba(8,12,28,0.55) 42%, rgba(8,12,28,0) 68%)' }}>
+          <div style={{ position: 'absolute', left: 70, top: 120, width: 960, display: 'flex', flexDirection: 'column', gap: 22 }}>
+            <div style={{ alignSelf: 'flex-start', background: '#ef4444', color: '#fff', fontSize: 40, fontWeight: 900, letterSpacing: 3, padding: '6px 26px', borderRadius: 999 }}>
+              {String(resolvedBadge)}
+            </div>
+            <div style={{ color: '#facc15', fontSize: wide ? 150 : 110, fontWeight: 900, lineHeight: 1.0, textTransform: 'uppercase', WebkitTextStroke: '10px #0b1020', paintOrder: 'stroke fill', textShadow: '0 12px 34px rgba(0,0,0,0.7)' }}>
+              {String(thumbTitle)}
+            </div>
+            {thumbRibbon ? (
+              <div style={{ alignSelf: 'flex-start', background: '#ffffff', color: '#0f172a', fontSize: 62, fontWeight: 900, padding: '8px 30px', borderRadius: 18, transform: 'rotate(-2deg)', textTransform: 'uppercase' }}>
+                {String(thumbRibbon)}
+              </div>
+            ) : null}
+          </div>
+          <div style={{ position: 'absolute', right: 40, top: 28, background: '#0f172a', border: '3px solid #38bdf8', color: '#fff', fontSize: 40, fontWeight: 900, padding: '8px 26px', borderRadius: 999 }}>
+            INFINITE <span style={{ color: '#38bdf8' }}>IT</span>
+          </div>
+        </AbsoluteFill>
+      )}
+
       {/* Label benda + subtitle pendek (2-3 kata) yang ikut ritme suara */}
-      {!isOutro && activeStep && (() => {
+      {!isOutro && activeStep && !thumbTitle && (() => {
         const sStart = Number(activeStep.start) || 0;
         const sEnd = Number(activeStep.end) || sStart + 3;
         const chunks = buildCaptionChunks(activeStep.text);

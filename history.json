@@ -990,5 +990,18 @@
     "stageSeq": "kamar>studio>rumah_luar",
     "series": "Rahasia HP Raka",
     "createdAt": "2026-12-28T04:46:55.457Z"
+  },
+  {
+    "title": "Awas Akses Kontak HP Kamu Dicuri Pinjol Ilegal! 🚨📱 #KeamananSiber #TipsHP #Shorts",
+    "topic": "pinjol ilegal dan akses kontak yang disalahgunakan",
+    "category": "PENIPUAN DIGITAL",
+    "place": "modern_studio",
+    "arcId": "jejak",
+    "hookId": "fakta",
+    "hook": "HP Raka mendadak diteror ratusan pesan pinjol, padahal dia gak pernah ngutang! Semua temannya ikut diteror.",
+    "actionSeq": "story:6",
+    "stageSeq": "taman>studio",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-28T06:19:52.796Z"
   }
 ]

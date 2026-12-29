@@ -3169,7 +3169,7 @@ async function runLongCycle(force = false) {
       outroDesc: story.outroDesc,
     }));
 
-    const scale = Number(process.env.LONG_RENDER_SCALE) || (process.platform === 'linux' ? 0.5 : 0.6667);
+    const scale = Number(process.env.LONG_RENDER_SCALE) || (process.platform === 'linux' ? 1 : 0.6667);
     console.log(`🎬 [3/4] Merender video panjang (${Math.round(1920 * scale)}x${Math.round(1080 * scale)}, ${LONG_FPS} fps). Ini yang paling lama...`);
     await renderRemotionVideo(propsFullPath, mp4FullPath, { composition: 'LongStory', scale });
     console.log(`   Render selesai: out/${mp4FileName}`);

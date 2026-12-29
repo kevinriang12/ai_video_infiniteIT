@@ -1029,5 +1029,18 @@
     "stageSeq": "kafe>studio",
     "series": "Bahaya Siber Rara",
     "createdAt": "2026-12-28T12:13:03.767Z"
+  },
+  {
+    "title": "Telepon Kurir Minta Kode Verifikasi?! Awas Jebakan! #KeamananSiber #ModusPenipuan #Shorts",
+    "topic": "telepon kurir paket yang meminta kode: ini modusnya",
+    "category": "PENIPUAN DIGITAL",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "tanya",
+    "hook": "Dewi hampir kehilangan jutaan rupiah cuma karena mendiktekan enam angka ke kurir!",
+    "actionSeq": "story:6",
+    "stageSeq": "toko_online>studio>warung",
+    "series": "Waspada Siber Dewi",
+    "createdAt": "2026-12-29T12:22:58.739Z"
   }
 ]

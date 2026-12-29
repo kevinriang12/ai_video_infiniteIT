@@ -22,7 +22,7 @@ permissions:
 env:
   TZ: Asia/Makassar
   FORCE_COLOR: '0'
-  LONG_RENDER_SCALE: '0.667'   # 1280x720 (repo publik = menit gratis). 1.0 = 1920x1080 (render ±2,5x lebih lama)
+  LONG_RENDER_SCALE: '1'      # 1920x1080 Full HD (repo publik = menit gratis; render ±2-3 jam). Turunkan ke 0.667 untuk 720p
   LONG_EVERY_DAYS: '2'
 
 jobs:

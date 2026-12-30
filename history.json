@@ -1042,5 +1042,18 @@
     "stageSeq": "toko_online>studio>warung",
     "series": "Waspada Siber Dewi",
     "createdAt": "2026-12-29T12:22:58.739Z"
+  },
+  {
+    "title": "Bahaya Klik File APK Undangan di WhatsApp! 🚨📱 #KeamananHP #Shorts",
+    "topic": "apa yang terjadi kalau kamu menginstal file APK dari link WhatsApp",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "jebakan",
+    "hookId": "cerita",
+    "hook": "Saldo tabungan Budi ludes tanpa pernah terima SMS kode rahasia!",
+    "actionSeq": "story:6",
+    "stageSeq": "ruang_tamu>studio",
+    "series": "Waspada Siber Budi",
+    "createdAt": "2026-12-30T06:10:53.863Z"
   }
 ]

@@ -1068,5 +1068,18 @@
     "stageSeq": "rumah_luar>studio>taman",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-30T12:10:20.106Z"
+  },
+  {
+    "title": "Awas Bahaya Asal Colok Casan HP di Tempat Umum! 🚨🔋 #INFINITEIT #Shorts",
+    "topic": "bahaya mengisi baterai HP di charger atau colokan USB umum (juice jacking)",
+    "category": "KEAMANAN HP",
+    "place": "modern_studio",
+    "arcId": "detektif",
+    "hookId": "bayangkan",
+    "hook": "Aduh, HP-ku mendadak mati total pas dicolok ke colokan USB umum ini!",
+    "actionSeq": "story:7",
+    "stageSeq": "kantor>studio",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-30T18:17:03.699Z"
   }
 ]

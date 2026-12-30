@@ -1055,5 +1055,18 @@
     "stageSeq": "ruang_tamu>studio",
     "series": "Waspada Siber Budi",
     "createdAt": "2026-12-30T06:10:53.863Z"
+  },
+  {
+    "title": "Pesan Menang Hadiah Hadir Lagi?! Awas Rekening Ludes! 🚨📱 #InfiniteIT #Shorts",
+    "topic": "kenapa pesan kamu menang hadiah selalu jebakan",
+    "category": "PENIPUAN DIGITAL",
+    "place": "modern_studio",
+    "arcId": "sebelum",
+    "hookId": "peringatan",
+    "hook": "Asyik, aku menang undian seratus juta! Tinggal klik link ini buat klaim!",
+    "actionSeq": "story:6",
+    "stageSeq": "rumah_luar>studio>taman",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-30T12:10:20.106Z"
   }
 ]

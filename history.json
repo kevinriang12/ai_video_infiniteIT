@@ -1081,5 +1081,18 @@
     "stageSeq": "kantor>studio",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-30T18:17:03.699Z"
+  },
+  {
+    "title": "Kenapa Password Mulai Ditinggalkan? Ini Rahasianya! 🔐📱 #InfiniteIT #Shorts",
+    "topic": "passkey: kenapa password mulai ditinggalkan",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "mitos",
+    "hookId": "fakta",
+    "hook": "Aduh, tiga kali ganti password rumit, semua akunku tetap saja kebobolan hacker!",
+    "actionSeq": "story:6",
+    "stageSeq": "kamar>studio>kafe",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2026-12-31T06:17:06.836Z"
   }
 ]

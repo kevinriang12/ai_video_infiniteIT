@@ -1107,5 +1107,18 @@
     "stageSeq": "kamar>ruang_tamu>studio",
     "series": "Misteri Sinyal Raka",
     "createdAt": "2027-01-01T06:09:41.082Z"
+  },
+  {
+    "title": "Internet 100 Mbps Kok Masih Kalah Telak? Ini Rahasia Ping! 🎮📶 #Shorts",
+    "topic": "kenapa ping tinggi bikin game lag padahal internet kencang",
+    "category": "WI-FI & JARINGAN",
+    "place": "modern_studio",
+    "arcId": "jejak",
+    "hookId": "tanya",
+    "hook": "Internet seratus mega byte, tapi karakter game-ku malah jalan di tempat!",
+    "actionSeq": "story:6",
+    "stageSeq": "warung>studio",
+    "series": "Misteri Jaringan Dimas",
+    "createdAt": "2027-01-01T07:11:40.754Z"
   }
 ]

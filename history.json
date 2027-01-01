@@ -1094,5 +1094,18 @@
     "stageSeq": "kamar>studio>kafe",
     "series": "Waspada Siber Raka",
     "createdAt": "2026-12-31T06:17:06.836Z"
+  },
+  {
+    "title": "Wi-Fi 5GHz Ngebut Tapi Cepat Hilang? Ini Alasannya! 📶⚡ #Wi-Fi #Shorts",
+    "topic": "kenapa Wi-Fi 5GHz lebih kencang tapi jangkauannya lebih pendek",
+    "category": "WI-FI & JARINGAN",
+    "place": "modern_studio",
+    "arcId": "serangan",
+    "hookId": "mitos",
+    "hook": "Duh, main game kok patah-patah begini! Padahal router Wi-Fi cuman di sebelah kamar!",
+    "actionSeq": "story:5",
+    "stageSeq": "kamar>ruang_tamu>studio",
+    "series": "Misteri Sinyal Raka",
+    "createdAt": "2027-01-01T06:09:41.082Z"
   }
 ]

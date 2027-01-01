@@ -1120,5 +1120,18 @@
     "stageSeq": "warung>studio",
     "series": "Misteri Jaringan Dimas",
     "createdAt": "2027-01-01T07:11:40.754Z"
+  },
+  {
+    "title": "Email Kamu Pernah Bocor?! Cek Sebelum Akunmu Dibobol! 🔐📱 #Shorts #InfiniteIT",
+    "topic": "cara mengecek apakah emailmu pernah bocor dalam kebocoran data",
+    "category": "PASSWORD & AKUN",
+    "place": "modern_studio",
+    "arcId": "detektif",
+    "hookId": "cerita",
+    "hook": "Email Raka mendadak dipakai transaksi asing padahal kata sandinya super rumit!",
+    "actionSeq": "story:7",
+    "stageSeq": "taman>studio",
+    "series": "Waspada Siber Raka",
+    "createdAt": "2027-01-01T12:12:08.220Z"
   }
 ]
